@@ -11,6 +11,7 @@
 
 	const nav = [
 		{ href: '/lists', label: 'My lists', match: ['/lists', '/items'] },
+		{ href: '/giving', label: 'Giving', match: ['/giving'] },
 		{ href: '/santa', label: 'Secret Santa', match: ['/santa'] },
 		{ href: '/friends', label: 'Friends', match: ['/friends', '/u/', '/groups'] }
 	];
@@ -104,8 +105,12 @@
 			order: 3;
 			width: 100%;
 		}
+		nav {
+			justify-content: space-between;
+		}
 		nav a {
-			padding: 10px 12px;
+			padding: 10px 10px;
+			white-space: nowrap;
 		}
 		.new {
 			padding: 0 14px;

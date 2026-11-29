@@ -89,6 +89,10 @@
 			Mark who you've received gifts from to see what they bought you. Until then, it stays a surprise.
 		</p>
 		<a href="/gifts" class="btn btn-outline self-start">Presents received</a>
+
+		<h2 class="section-title">Getting presents?</h2>
+		<p class="aside-copy">See everything you've said you'll get, for everyone, and keep to a budget.</p>
+		<a href="/giving" class="btn btn-outline self-start">Presents I'm giving</a>
 	</aside>
 </main>
 

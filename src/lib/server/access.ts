@@ -27,7 +27,7 @@ export function rememberLinkToken(cookies: Cookies, listId: string, token: strin
  * Owner · public lists · email invite · joined via a still-valid secret link ·
  * the Secret Santa giver assigned to this list's owner.
  */
-async function hasStandingAccess(l: ListRow, viewer: Viewer): Promise<boolean> {
+export async function hasStandingAccess(l: ListRow, viewer: Viewer): Promise<boolean> {
 	if (l.ownerId === viewer.id) return true;
 	if (l.santaId) return isAssignedSanta(l, viewer.id);
 	if (l.visibility === 'public') return true;

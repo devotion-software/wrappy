@@ -267,6 +267,29 @@ export const listExtra = mysqlTable(
 	(t) => [index('list_extra_list_idx').on(t.listId), index('list_extra_user_idx').on(t.userId)]
 );
 
+/**
+ * How much a giver means to spend on one person, for the "Presents I'm giving" page. Private to
+ * the giver; the recipient never sees it.
+ */
+export const giftBudget = mysqlTable(
+	'gift_budget',
+	{
+		userId: userRef('user_id')
+			.notNull()
+			.references(() => user.id, { onDelete: 'cascade' }),
+		recipientId: userRef('recipient_id')
+			.notNull()
+			.references(() => user.id, { onDelete: 'cascade' }),
+		amount: decimal('amount', { precision: 10, scale: 2 }).notNull(),
+		currency: char('currency', { length: 3 }).notNull(),
+		updatedAt: timestamp('updated_at', { fsp: 3 })
+			.defaultNow()
+			.$onUpdate(() => new Date())
+			.notNull()
+	},
+	(t) => [primaryKey({ columns: [t.userId, t.recipientId] })]
+);
+
 /** "This would be good for X to get for me." */
 export const itemSuggestion = mysqlTable('item_suggestion', {
 	itemId: id('item_id')

@@ -14,6 +14,7 @@
 		if (path.startsWith('/groups/')) return 'Back to group';
 		if (path.startsWith('/santa')) return 'Back to Secret Santa';
 		if (path.startsWith('/gifts')) return 'Presents received';
+		if (path === '/giving') return "Presents I'm giving";
 		if (path.startsWith('/items')) return 'My items';
 		return null;
 	}

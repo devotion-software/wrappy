@@ -127,6 +127,13 @@
       "when": 1795968804865,
       "tag": "0017_idea_claims",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "5",
+      "when": 1795969753530,
+      "tag": "0018_gift_budget",
+      "breakpoints": true
     }
   ]
 }
