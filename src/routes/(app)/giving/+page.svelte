@@ -317,7 +317,7 @@
 	}
 	.spend-line.over strong,
 	.over-note {
-		color: #b4462f;
+		color: var(--danger);
 	}
 	.bar {
 		width: 160px;
@@ -334,7 +334,7 @@
 		transition: width 0.3s;
 	}
 	.bar span.over {
-		background: #b4462f;
+		background: var(--danger);
 	}
 	.budget-toggle {
 		height: 30px;

@@ -16,6 +16,8 @@
 	--tape: rgba(160, 160, 155, 0.28);
 	--shadow: 0 1px 2px rgba(0, 0, 0, 0.08), 0 10px 24px rgba(0, 0, 0, 0.07);
 	--placeholder: #8a8a86;
+	/* Warnings and buttons that delete things. */
+	--danger: #b4462f;
 	color-scheme: light;
 
 	--font-hand: 'Caveat', cursive;
@@ -39,6 +41,7 @@
 		--gold-soft: #2a261c;
 		--tape: rgba(200, 200, 195, 0.16);
 		--shadow: 0 0 0 1px #2a2a2a;
+		--danger: #ec8a74;
 		color-scheme: dark;
 	}
 }
@@ -58,6 +61,7 @@
 	--gold-soft: #2a261c;
 	--tape: rgba(200, 200, 195, 0.16);
 	--shadow: 0 0 0 1px #2a2a2a;
+	--danger: #ec8a74;
 	color-scheme: dark;
 }
 
