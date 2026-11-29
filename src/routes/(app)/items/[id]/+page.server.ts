@@ -21,6 +21,7 @@ import { knownPeople } from '#lib/server/lists';
 import { formatPrice } from '#lib/format';
 import { FETCH_LIMIT_MESSAGE, takeFetchBudget } from '#lib/server/rateLimit';
 import type { Actions, PageServerLoad } from './$types';
+import { needsConfirming } from '#lib/server/confirmed';
 
 export const load: PageServerLoad = async ({ params, locals, url }) => {
 	const me = locals.user!;
@@ -210,7 +211,7 @@ export const actions: Actions = {
 		return { restored: true };
 	},
 
-	delete: async ({ params, locals, url }) => {
+	delete: needsConfirming(async ({ params, locals, url }) => {
 		await deleteItem(locals.user!.id, params.id);
 		const back = url.searchParams.get('list');
 		if (back) {
@@ -221,5 +222,5 @@ export const actions: Actions = {
 			if (l) redirect(303, `/lists/${l.id}`);
 		}
 		redirect(303, '/items');
-	}
+	})
 };

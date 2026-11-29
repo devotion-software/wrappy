@@ -1,6 +1,7 @@
 <script lang="ts">
+	import { app } from '#lib/ready.svelte';
 	import { enhance } from '$app/forms';
-	import { ask, confirmSubmit } from '#lib/confirm.svelte';
+	import { askFirst, confirmSubmit } from '#lib/confirm.svelte';
 	import { page } from '$app/state';
 	import Sheet from '#lib/components/ui/Sheet.svelte';
 	import StickyNote from '#lib/components/ui/StickyNote.svelte';
@@ -114,7 +115,7 @@
 									action="?/leave"
 									onsubmit={confirmSubmit('Leave this Secret Santa?', { yes: 'Leave' })}
 								>
-									<button class="btn btn-text">Leave the exchange</button>
+									<button class="btn btn-text" disabled={!app.ready}>Leave the exchange</button>
 								</form>
 							{/if}
 						</div>
@@ -133,13 +134,13 @@
 						<form
 							method="POST"
 							action="?/draw"
-							use:enhance={async ({ cancel }) => {
-								const msg = `Draw names for ${plural(data.members.length, 'person', 'people')}? Everyone gets an email, and no one can join after this.`;
-								if (!(await ask(msg, { yes: 'Draw names' }))) return cancel();
-								return busyEnhance();
-							}}
+							use:enhance={askFirst(
+								() => `Draw names for ${plural(data.members.length, 'person', 'people')}? Everyone gets an email, and no one can join after this.`,
+								{ yes: 'Draw names' },
+								busyEnhance
+							)}
 						>
-							<button class="btn btn-dark btn-lg" disabled={busy || data.members.length < 3}><Icon name="shuffle" strokeWidth={2} />Draw names</button>
+							<button class="btn btn-dark btn-lg" disabled={busy || data.members.length < 3 || !app.ready}><Icon name="shuffle" strokeWidth={2} />Draw names</button>
 						</form>
 						{#if data.members.length < 3}<p class="meta">You need at least 3 people to draw names.</p>{/if}
 						{#if form?.drawError}<p class="field-error" role="alert">{form.drawError}</p>{/if}
@@ -162,7 +163,7 @@
 						action="?/deleteSanta"
 						onsubmit={confirmSubmit(() => `Delete "${s.name}" for everyone? Their items stay in their own lists.`, { yes: 'Delete' })}
 					>
-						<button class="btn btn-text">Delete this Secret Santa</button>
+						<button class="btn btn-text" disabled={!app.ready}>Delete this Secret Santa</button>
 					</form>
 				{/if}
 			{/if}
@@ -228,13 +229,10 @@
 								<form
 									method="POST"
 									action="?/removeMember"
-									use:enhance={async ({ cancel }) => {
-										if (!(await ask(`Remove ${m.name}?`, { yes: 'Remove' }))) return cancel();
-										return busyEnhance();
-									}}
+									use:enhance={askFirst(`Remove ${m.name}?`, { yes: 'Remove' }, busyEnhance)}
 								>
 									<input type="hidden" name="userId" value={m.id} />
-									<button class="btn btn-text small" aria-label="Remove {m.name}">Remove</button>
+									<button class="btn btn-text small" aria-label="Remove {m.name}" disabled={!app.ready}>Remove</button>
 								</form>
 							{/if}
 						</div>

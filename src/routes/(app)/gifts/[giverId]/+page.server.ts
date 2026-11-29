@@ -5,6 +5,7 @@ import { giftContact, giftThanks } from '#lib/server/db/schema';
 import { knownPeople } from '#lib/server/lists';
 import { allReceived, getContact, giftNoteActions, giverOptions, revealedGivers, thankedPeople, thanksActions } from '#lib/server/gifts';
 import type { Actions, PageServerLoad } from './$types';
+import { needsConfirming } from '#lib/server/confirmed';
 
 /** One giver's page: an account holder (by user id) or one of your contacts (by contact id). */
 export const load: PageServerLoad = async ({ locals, params }) => {
@@ -36,10 +37,10 @@ export const actions: Actions = {
 	...giftNoteActions,
 	...thanksActions,
 	/** Remove a contact and every present noted from them. */
-	deleteContact: async ({ locals, params }) => {
+	deleteContact: needsConfirming(async ({ locals, params }) => {
 		const me = locals.user!;
 		await db.delete(giftContact).where(and(eq(giftContact.id, params.giverId), eq(giftContact.ownerId, me.id)));
 		await db.delete(giftThanks).where(and(eq(giftThanks.personId, params.giverId), eq(giftThanks.ownerId, me.id)));
 		redirect(303, '/gifts');
-	}
+	})
 };

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { goto, invalidateAll } from '$app/navigation';
+	import { goto } from '$app/navigation';
 	import Logo from '#lib/components/ui/Logo.svelte';
 	import Sheet from '#lib/components/ui/Sheet.svelte';
 	import SignInForm from '#lib/components/SignInForm.svelte';
@@ -8,8 +8,10 @@
 	let step = $state<'email' | 'code'>('email');
 
 	async function finish(user: { name?: string | null }) {
-		await invalidateAll();
-		await goto(user.name ? data.next : `/welcome?next=${encodeURIComponent(data.next)}`);
+		// Work out where to go first: refreshing this page's data now would redirect (we're signed
+		// in) and swap `data` for the destination's, which has no `next`.
+		const next = data.next;
+		await goto(user.name ? next : `/welcome?next=${encodeURIComponent(next)}`, { invalidateAll: true });
 	}
 </script>
 

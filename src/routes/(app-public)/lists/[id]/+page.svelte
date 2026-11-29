@@ -21,9 +21,10 @@
 </script>
 
 <script lang="ts">
+	import { app } from '#lib/ready.svelte';
 	import { page } from '$app/state';
 	import { enhance, deserialize } from '$app/forms';
-	import { ask, confirmSubmit } from '#lib/confirm.svelte';
+	import { ask, askFirst, confirmSubmit } from '#lib/confirm.svelte';
 	import { afterNavigate, invalidateAll } from '$app/navigation';
 	import Sheet from '#lib/components/ui/Sheet.svelte';
 	import Icon from '#lib/components/ui/Icon.svelte';
@@ -92,13 +93,9 @@
 	const occasionLabel = (id: string | null) => (id && data.occasionNames[id] ? ` · for ${data.occasionNames[id]}` : '');
 	const confirmOpen =
 		(name: string) =>
-		async ({ cancel }: { cancel: () => void }) => {
-			if (!(await ask(`Opened your ${name} presents? You'll see what was bought for ${name}, and this can't be undone.`, { yes: "Yes, I've opened them" }))) {
-				cancel();
-				return;
-			}
-			return busyEnhance();
-		};
+		askFirst(`Opened your ${name} presents? You'll see what was bought for ${name}, and this can't be undone.`, { yes: "Yes, I've opened them" }, () =>
+			busyEnhance()
+		);
 
 	let dragId = $state<string | null>(null);
 	let armed = $state<string | null>(null);
@@ -521,7 +518,7 @@
 								{:else}
 									<form method="POST" action="?/openOccasion" use:enhance={confirmOpen(o.name)}>
 										<input type="hidden" name="occasionId" value={o.id} />
-										<button class="btn btn-text" disabled={busy}>Opened them</button>
+										<button class="btn btn-text" disabled={busy || !app.ready}>Opened them</button>
 									</form>
 									{#if openOccasions.length > 1}
 										<form method="POST" action="?/removeOccasion" use:enhance={busyEnhance}>
@@ -585,7 +582,7 @@
 								class="danger"
 								onsubmit={confirmSubmit(() => `Delete "${data.list.title}"? Your items stay in All my items.`, { yes: 'Delete' })}
 							>
-								<button class="btn btn-text">Delete this list</button>
+								<button class="btn btn-text" disabled={!app.ready}>Delete this list</button>
 							</form>
 						{/if}
 						</div>

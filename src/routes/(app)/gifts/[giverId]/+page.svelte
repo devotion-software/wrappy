@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { app } from '#lib/ready.svelte';
 	import { enhance } from '$app/forms';
 	import { confirmSubmit } from '#lib/confirm.svelte';
 	import Sheet from '#lib/components/ui/Sheet.svelte';
@@ -130,7 +131,7 @@
 				action="?/deleteContact"
 				onsubmit={confirmSubmit(() => `Remove ${data.person.name} and ${plural(total, 'present')} you noted from them?`, { yes: 'Remove' })}
 			>
-				<button class="btn btn-text"><Icon name="trash" size={16} />Remove {first}</button>
+				<button class="btn btn-text" disabled={!app.ready}><Icon name="trash" size={16} />Remove {first}</button>
 			</form>
 		</div>
 	{/if}

@@ -5,6 +5,7 @@
  * request). `outcome` runs a load/action and turns SvelteKit's thrown redirects/errors and
  * returned `fail()`s into plain values that are easy to assert on.
  */
+import { CONFIRMED_FIELD } from '#lib/confirmed';
 import { isActionFailure, isHttpError, isRedirect, type Cookies, type RequestEvent } from '@sveltejs/kit';
 import type { TestUser } from './fixtures';
 
@@ -46,6 +47,11 @@ export interface FakeEventInit {
 	form?: FormInit | FormData;
 	method?: string;
 	cookies?: Record<string, string> | FakeCookies;
+	/**
+	 * A POST is sent as if the person said yes to the page's "are you sure?" (the `confirmed`
+	 * field, see #lib/confirmed). Set false to send it without, like a tap before the page loaded.
+	 */
+	confirmed?: boolean;
 	routeId?: string | null;
 	headers?: Record<string, string>;
 }
@@ -54,6 +60,7 @@ export function fakeEvent(init: FakeEventInit = {}) {
 	const url = new URL(init.path ?? '/', ORIGIN);
 	const body = init.form === undefined ? undefined : init.form instanceof FormData ? init.form : formData(init.form);
 	const method = init.method ?? (body ? 'POST' : 'GET');
+	if (body && init.confirmed !== false && !body.has(CONFIRMED_FIELD)) body.set(CONFIRMED_FIELD, '1');
 	const request = new Request(url, { method, body, headers: init.headers });
 	const cookies = init.cookies && 'jar' in init.cookies ? (init.cookies as FakeCookies) : fakeCookies((init.cookies as Record<string, string>) ?? {});
 	const headersSet: Record<string, string> = {};

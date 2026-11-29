@@ -3,6 +3,7 @@ import { and, asc, eq, inArray, isNotNull, max } from 'drizzle-orm';
 import { db } from './db';
 import { itemClaim, list, listExtra, listOccasion } from './db/schema';
 import { newId } from './ids';
+import { needsConfirming } from '#lib/server/confirmed';
 
 /**
  * Occasions split one list into several dates (a birthday and Christmas). Guests say which one a
@@ -171,12 +172,12 @@ export const occasionActions = {
 		return { occasionRemoved: true };
 	},
 
-	openOccasion: async (event: RequestEvent) => {
+	openOccasion: needsConfirming(async (event: RequestEvent) => {
 		const l = await ownerListFor(event);
 		const o = await ownedOccasion(l.id, String((await event.request.formData()).get('occasionId') ?? ''));
 		await openOccasion(l.ownerId, o.id);
 		return { occasionOpened: o.id };
-	}
+	})
 };
 
 /**

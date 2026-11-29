@@ -4,6 +4,8 @@
  * everywhere" silently do nothing. <ConfirmDialog /> in the root layout shows these.
  */
 
+import { CONFIRMED_FIELD } from '#lib/confirmed';
+
 export type ConfirmOptions = { yes?: string; no?: string };
 type Pending = { message: string; yes: string; no: string; answer: (ok: boolean) => void };
 
@@ -30,9 +32,22 @@ export function ask(message: string, { yes = 'Yes', no = 'Cancel' }: ConfirmOpti
 	});
 }
 
+/** Mark a form as answered "yes", so the server lets the action run (see #lib/confirmed). */
+function markConfirmed(form: HTMLFormElement) {
+	let input = form.querySelector<HTMLInputElement>(`input[name="${CONFIRMED_FIELD}"]`);
+	if (!input) {
+		input = document.createElement('input');
+		input.type = 'hidden';
+		input.name = CONFIRMED_FIELD;
+		form.append(input);
+	}
+	input.value = '1';
+}
+
 /**
- * `onsubmit` handler for a plain (not enhanced) form: holds the submit, asks, and
- * resubmits the form if the answer is yes. Without JavaScript the form just submits.
+ * `onsubmit` handler for a plain (not enhanced) form: holds the submit, asks, and resubmits the
+ * form if the answer is yes. Its button should stay disabled until `app.ready`, and the action be
+ * wrapped in `needsConfirming`, so nothing happens without the answer.
  */
 export function confirmSubmit(message: string | (() => string), opts?: ConfirmOptions) {
 	return (e: SubmitEvent) => {
@@ -46,7 +61,25 @@ export function confirmSubmit(message: string | (() => string), opts?: ConfirmOp
 		ask(typeof message === 'function' ? message() : message, opts).then((ok) => {
 			if (!ok) return;
 			form.dataset.confirmed = '1';
+			markConfirmed(form);
 			form.requestSubmit(submitter ?? undefined);
 		});
+	};
+}
+
+type EnhanceInput = { formData: FormData; cancel: () => void };
+
+/**
+ * For `use:enhance`: ask first, and only send the form (marked as confirmed) on yes. `then` is the
+ * usual enhance callback to run afterwards, if any.
+ */
+export function askFirst<R = void>(message: string | (() => string), opts?: ConfirmOptions, then?: () => R) {
+	return async ({ formData, cancel }: EnhanceInput) => {
+		if (!(await ask(typeof message === 'function' ? message() : message, opts))) {
+			cancel();
+			return;
+		}
+		formData.set(CONFIRMED_FIELD, '1');
+		return then?.();
 	};
 }

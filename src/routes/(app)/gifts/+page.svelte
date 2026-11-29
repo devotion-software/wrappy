@@ -1,6 +1,7 @@
 <script lang="ts">
+	import { app } from '#lib/ready.svelte';
 	import { enhance } from '$app/forms';
-	import { ask } from '#lib/confirm.svelte';
+	import { askFirst } from '#lib/confirm.svelte';
 	import type { SubmitFunction } from '$app/forms';
 	import Sheet from '#lib/components/ui/Sheet.svelte';
 	import Checkbox from '#lib/components/ui/Checkbox.svelte';
@@ -24,20 +25,15 @@
 	);
 	const anyGifts = $derived([...data.people, ...data.contacts].some((p) => giftsFrom(p.id).length));
 	// Marking is permanent, so check before revealing what someone bought.
-	const confirmReveal =
-		(who: string): SubmitFunction =>
-		async ({ cancel }) => {
-			const ok = await ask(
-				`Only do this once you've opened your presents. You'll see what ${who} marked as bought, and this can't be undone. Presents for an occasion you haven't opened yet stay hidden.`,
-				{ yes: "Yes, I've opened them" }
-			);
-			if (!ok) cancel();
-		};
-	const confirmOpen =
-		(name: string): SubmitFunction =>
-		async ({ cancel }) => {
-			if (!(await ask(`Opened your ${name} presents? You'll see what was bought for ${name}, and this can't be undone.`, { yes: "Yes, I've opened them" }))) cancel();
-		};
+	const confirmReveal = (who: string) =>
+		askFirst(
+			`Only do this once you've opened your presents. You'll see what ${who} marked as bought, and this can't be undone. Presents for an occasion you haven't opened yet stay hidden.`,
+			{ yes: "Yes, I've opened them" }
+		);
+	const confirmOpen = (name: string) =>
+		askFirst(`Opened your ${name} presents? You'll see what was bought for ${name}, and this can't be undone.`, {
+			yes: "Yes, I've opened them"
+		});
 </script>
 
 <svelte:head><title>Presents received — Wrappy</title></svelte:head>
@@ -66,7 +62,7 @@
 						{:else}
 							<form method="POST" action="?/openOccasion" use:enhance={confirmOpen(o.name)}>
 								<input type="hidden" name="occasionId" value={o.id} />
-								<button class="tick-btn" aria-pressed="false" aria-label="Mark {o.name} presents opened">
+								<button class="tick-btn" aria-pressed="false" aria-label="Mark {o.name} presents opened" disabled={!app.ready}>
 									<Checkbox checked={false} tilt={tiltFor(o.id)} />
 								</button>
 							</form>
@@ -95,7 +91,7 @@
 					{:else}
 						<form method="POST" action="?/received" use:enhance={confirmReveal(p.name)}>
 							<input type="hidden" name="giverId" value={p.id} />
-							<button class="tick-btn" aria-pressed="false" aria-label="Mark received from {p.name}">
+							<button class="tick-btn" aria-pressed="false" aria-label="Mark received from {p.name}" disabled={!app.ready}>
 								<Checkbox checked={false} tilt={tiltFor(p.id)} />
 							</button>
 						</form>
@@ -134,7 +130,7 @@
 
 		{#if anyLeft}
 			<form method="POST" action="?/receivedAll" use:enhance={confirmReveal('everyone')} class="all">
-				<button class="btn btn-primary btn-md">Received from everyone</button>
+				<button class="btn btn-primary btn-md" disabled={!app.ready}>Received from everyone</button>
 			</form>
 		{/if}
 	</Sheet>

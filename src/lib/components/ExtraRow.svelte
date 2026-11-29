@@ -1,8 +1,9 @@
 <script lang="ts">
+	import { app } from '#lib/ready.svelte';
 	import { enhance } from '$app/forms';
 	import { tick } from 'svelte';
 	import Icon from '#lib/components/ui/Icon.svelte';
-	import { ask } from '#lib/confirm.svelte';
+	import { askFirst } from '#lib/confirm.svelte';
 	import { writeIn } from '#lib/motion';
 	import type { ExtraView } from '#lib/server/extras';
 
@@ -49,16 +50,14 @@
 			if (result.type === 'success') editing = false;
 		};
 	};
-	const confirmRemove = async ({ cancel }: { cancel: () => void }) => {
-		const msg = claim?.mine
-			? `Remove ${x.title}? Other guests won't see that you got it any more.`
-			: `Remove ${x.title}? Other guests won't see the idea any more.`;
-		if (!(await ask(msg, { yes: 'Remove' }))) {
-			cancel();
-			return;
-		}
-		return submit();
-	};
+	const confirmRemove = askFirst(
+		() =>
+			claim?.mine
+				? `Remove ${x.title}? Other guests won't see that you got it any more.`
+				: `Remove ${x.title}? Other guests won't see the idea any more.`,
+		{ yes: 'Remove' },
+		submit
+	);
 </script>
 
 <div class="extra">
@@ -143,7 +142,7 @@
 				<button type="button" class="btn btn-icon" aria-label="Edit {x.title}" onclick={startEdit}><Icon name="edit" size={16} /></button>
 				<form method="POST" action="?/removeExtra" use:enhance={confirmRemove}>
 					<input type="hidden" name="extraId" value={x.id} />
-					<button class="btn btn-icon" aria-label="Remove {x.title}" disabled={pending}><Icon name="trash" size={16} /></button>
+					<button class="btn btn-icon" aria-label="Remove {x.title}" disabled={pending || !app.ready}><Icon name="trash" size={16} /></button>
 				</form>
 			{/if}
 		</div>

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { app } from '#lib/ready.svelte';
 	import { enhance, deserialize } from '$app/forms';
 	import { invalidateAll } from '$app/navigation';
 	import Sheet from '#lib/components/ui/Sheet.svelte';
@@ -357,7 +358,7 @@
 					{ yes: 'Delete' }
 				)}
 			>
-				<button class="btn btn-text danger"><Icon name="trash" size={16} />Delete this item everywhere</button>
+				<button class="btn btn-text danger" disabled={!app.ready}><Icon name="trash" size={16} />Delete this item everywhere</button>
 			</form>
 		</aside>
 	</div>

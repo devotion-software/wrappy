@@ -10,6 +10,7 @@ import { formatPrice } from '#lib/format';
 import { myThreads, sendMessage } from '#lib/server/santaMessages';
 import { takeMessageBudget } from '#lib/server/rateLimit';
 import type { Actions, PageServerLoad, RequestEvent } from './$types';
+import { needsConfirming } from '#lib/server/confirmed';
 
 async function context(event: RequestEvent | Parameters<PageServerLoad>[0]) {
 	const me = event.locals.user!;
@@ -157,23 +158,23 @@ export const actions: Actions = {
 		return { excluded: true };
 	},
 
-	removeMember: async (event) => {
+	removeMember: needsConfirming(async (event) => {
 		const { s, isOrganiser } = await context(event);
 		requireOrganiser(isOrganiser);
 		const userId = String((await event.request.formData()).get('userId') ?? '');
 		await leaveSanta(s, userId);
 		return { removed: true };
-	},
+	}),
 
-	draw: async (event) => {
+	draw: needsConfirming(async (event) => {
 		const { s, isOrganiser } = await context(event);
 		requireOrganiser(isOrganiser);
 		const problem = await runDraw(s, event.url.origin);
 		if (problem) return fail(400, { drawError: problem });
 		return { drawn: true };
-	},
+	}),
 
-	deleteSanta: async (event) => {
+	deleteSanta: needsConfirming(async (event) => {
 		const { s, members, isOrganiser } = await context(event);
 		requireOrganiser(isOrganiser);
 		// Members' Santa lists hold references to their own items; deleting the lists keeps the items.
@@ -183,7 +184,7 @@ export const actions: Actions = {
 		await db.delete(list).where(eq(list.santaId, s.id));
 		await db.delete(santa).where(eq(santa.id, s.id));
 		redirect(303, '/santa');
-	},
+	}),
 
 	// ── Members ───────────────────────────────────────────────────────────────
 	join: async (event) => {
@@ -192,11 +193,11 @@ export const actions: Actions = {
 		return { joined: true };
 	},
 
-	leave: async (event) => {
+	leave: needsConfirming(async (event) => {
 		const { me, s } = await context(event);
 		await leaveSanta(s, me.id);
 		redirect(303, '/santa');
-	},
+	}),
 
 	toggleWish: async (event) => {
 		const { me, mine } = await context(event);

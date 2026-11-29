@@ -7,6 +7,7 @@ import { newToken } from '#lib/server/ids';
 import { sendGroupInviteEmail } from '#lib/server/email';
 import { takeGroupInviteBudget } from '#lib/server/rateLimit';
 import type { Actions, PageServerLoad, RequestEvent } from './$types';
+import { needsConfirming } from '#lib/server/confirmed';
 
 export const load: PageServerLoad = async ({ params, locals }) => {
 	const me = locals.user!;
@@ -52,11 +53,11 @@ export const actions: Actions = {
 		return { invited: email };
 	},
 
-	leave: async (event) => {
+	leave: needsConfirming(async (event) => {
 		const g = await memberGroup(event);
 		await leaveGroup(g, event.locals.user!.id);
 		redirect(303, '/friends#groups');
-	},
+	}),
 
 	rename: async (event) => {
 		const g = await ownerGroup(event);
@@ -66,23 +67,23 @@ export const actions: Actions = {
 		return { renamed: true };
 	},
 
-	remove: async (event) => {
+	remove: needsConfirming(async (event) => {
 		const g = await ownerGroup(event);
 		const userId = String((await event.request.formData()).get('userId') ?? '');
 		await removeMember(g, userId);
 		return { removed: userId };
-	},
+	}),
 
 	/** A new link: the old one stops working, so anyone it was passed on to can't join. */
-	resetLink: async (event) => {
+	resetLink: needsConfirming(async (event) => {
 		const g = await ownerGroup(event);
 		await db.update(friendGroup).set({ joinToken: newToken() }).where(eq(friendGroup.id, g.id));
 		return { linkReset: true };
-	},
+	}),
 
-	delete: async (event) => {
+	delete: needsConfirming(async (event) => {
 		const g = await ownerGroup(event);
 		await db.delete(friendGroup).where(eq(friendGroup.id, g.id));
 		redirect(303, '/friends#groups');
-	}
+	})
 };

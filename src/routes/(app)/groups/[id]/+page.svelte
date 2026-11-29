@@ -1,6 +1,7 @@
 <script lang="ts">
+	import { app } from '#lib/ready.svelte';
 	import { enhance } from '$app/forms';
-	import { ask } from '#lib/confirm.svelte';
+	import { askFirst } from '#lib/confirm.svelte';
 	import { page } from '$app/state';
 	import Sheet from '#lib/components/ui/Sheet.svelte';
 	import Avatar from '#lib/components/ui/Avatar.svelte';
@@ -36,13 +37,7 @@
 	};
 	const confirmFirst =
 		(message: string) =>
-		async ({ cancel }: { cancel: () => void }) => {
-			if (!(await ask(message))) {
-				cancel();
-				return;
-			}
-			return busyEnhance();
-		};
+		askFirst(message, undefined, busyEnhance);
 </script>
 
 <svelte:head><title>{g.name} — Groups</title></svelte:head>
@@ -84,7 +79,7 @@
 						{#if data.isOwner && m.id !== me}
 							<form method="POST" action="?/remove" use:enhance={confirmFirst(`Remove ${m.name} from ${g.name}?`)}>
 								<input type="hidden" name="userId" value={m.id} />
-								<button class="btn btn-icon" aria-label="Remove {m.name}" disabled={busy}><Icon name="trash" size={16} /></button>
+								<button class="btn btn-icon" aria-label="Remove {m.name}" disabled={busy || !app.ready}><Icon name="trash" size={16} /></button>
 							</form>
 						{/if}
 					</li>
@@ -108,7 +103,7 @@
 				</div>
 				{#if data.isOwner}
 					<form method="POST" action="?/resetLink" use:enhance={confirmFirst('Make a new link? The old one will stop working.')}>
-						<button class="btn btn-text small" disabled={busy}>Make a new link</button>
+						<button class="btn btn-text small" disabled={busy || !app.ready}>Make a new link</button>
 					</form>
 				{/if}
 
@@ -133,11 +128,11 @@
 							: `Leave ${g.name}?${data.isOwner ? ' Someone else in it will take over running it.' : ''}`
 					)}
 				>
-					<button class="btn btn-text" disabled={busy}>Leave group</button>
+					<button class="btn btn-text" disabled={busy || !app.ready}>Leave group</button>
 				</form>
 				{#if data.isOwner}
 					<form method="POST" action="?/delete" use:enhance={confirmFirst(`Delete ${g.name} for everyone? Lists already shared stay shared.`)}>
-						<button class="btn btn-text" disabled={busy}>Delete group</button>
+						<button class="btn btn-text" disabled={busy || !app.ready}>Delete group</button>
 					</form>
 				{/if}
 			</div>

@@ -52,3 +52,25 @@ test('delete an item and a list, confirming on the page', async ({ browser }) =>
 	await expect(page.getByText('Kite', { exact: true })).toBeVisible();
 	await ctx.close();
 });
+
+// Before the page's scripts load (here: never), a tap would skip the question, so these buttons
+// can't be pressed until then. The server refuses them without an answer too.
+test('buttons that ask first stay disabled until the page has loaded', async ({ browser }) => {
+	const ctx = await browser.newContext();
+	await signInViaApi(ctx, { name: 'Meg Owner' });
+	const page = await ctx.newPage();
+	await createListViaUi(page, 'Birthday', 'private');
+	await addWishViaUi(page, 'Wool scarf');
+	await page.getByRole('link', { name: 'Edit Wool scarf' }).click();
+	await expect(page).toHaveURL(/\/items\//);
+	const itemUrl = page.url();
+	await waitForApp(page);
+	await expect(page.getByRole('button', { name: 'Delete this item everywhere' })).toBeEnabled();
+
+	const noJs = await browser.newContext({ javaScriptEnabled: false, storageState: await ctx.storageState() });
+	const raw = await noJs.newPage();
+	await raw.goto(itemUrl);
+	await expect(raw.getByRole('button', { name: 'Delete this item everywhere' })).toBeDisabled();
+	await noJs.close();
+	await ctx.close();
+});

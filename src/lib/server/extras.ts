@@ -6,6 +6,7 @@ import { listExtra, user } from './db/schema';
 import { getListAccess, usersWhoCanSee, type ListRow } from './access';
 import { newId } from './ids';
 import { openedOccasions, pickOccasion } from './occasions';
+import { needsConfirming } from '#lib/server/confirmed';
 
 /**
  * Guests' additions that aren't on the list, which the owner never sees on the list page:
@@ -163,14 +164,14 @@ export const extraActions = {
 		return { extraEdited: x.id };
 	},
 
-	removeExtra: async (event: RequestEvent) => {
+	removeExtra: needsConfirming(async (event: RequestEvent) => {
 		const { me, l } = await guestList(event);
 		const x = await extraOn(l.id, await event.request.formData());
 		if (x.userId !== me.id) return extraFail('Only the person who added it can remove it.', x.id);
 		if (isClaimed(x) && x.claimerId !== me.id) return extraFail("Someone's getting this now, so it stays.", x.id);
 		await db.delete(listExtra).where(eq(listExtra.id, x.id));
 		return { extraRemoved: true };
-	},
+	}),
 
 	/** "I'll get it" (buying) or "Mark as bought" on an idea. One person at a time, like a normal item. */
 	claimExtra: (event: RequestEvent) => setExtraClaim(event, 'buying'),

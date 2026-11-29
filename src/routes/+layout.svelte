@@ -1,6 +1,8 @@
 <script lang="ts">
 	import '#lib/styles/app.css';
+	import { onMount } from 'svelte';
 	import { onNavigate } from '$app/navigation';
+	import { app } from '#lib/ready.svelte';
 	import { page } from '$app/state';
 	import { reducedMotion } from '#lib/motion';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
@@ -10,6 +12,11 @@
 	// Link-preview card for whatever page this is (see #lib/meta). Pages opt in by returning `meta`.
 	const meta = $derived((page.data.meta as PageMeta | undefined) ?? SITE_META);
 	const image = $derived(`${page.url.origin}/og.png`);
+
+	// Buttons that ask first come alive now (see #lib/ready.svelte).
+	onMount(() => {
+		app.ready = true;
+	});
 
 	// Cross-fade between pages with the View Transitions API, where supported.
 	// Same-page navigations (e.g. form actions re-running load) don't animate.

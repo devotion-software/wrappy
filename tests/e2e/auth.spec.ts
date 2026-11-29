@@ -2,6 +2,26 @@ import { expect, test } from '@playwright/test';
 import { freshEmail, otpFor, signInViaApi, waitForApp } from './helpers';
 
 test.describe('signing in', () => {
+	test('someone with an account goes back to the page that asked them to sign in', async ({ browser, page }) => {
+		const email = freshEmail('back');
+		const before = await browser.newContext();
+		await signInViaApi(before, { email, name: 'Bea Back' });
+		await before.close();
+		// The code sent above must not count as the new one (otpFor allows a second of slack).
+		await new Promise((r) => setTimeout(r, 1100));
+
+		await page.goto('/lists/new');
+		await expect(page).toHaveURL(/\/signin\?next=%2Flists%2Fnew$/);
+		await waitForApp(page);
+		const sentAfter = new Date(Date.now() - 1000);
+		await page.getByLabel('Email').fill(email);
+		await page.getByRole('button', { name: 'Email me a code' }).click();
+		await page.getByLabel('Code').fill(await otpFor(email, sentAfter));
+		await page.getByRole('button', { name: 'Log in' }).click();
+		await expect(page).toHaveURL(/\/lists\/new$/);
+		await expect(page.getByLabel('List name')).toBeVisible();
+	});
+
 	test('a new person signs in with an email code and sets up their profile @mobile', async ({ page }) => {
 		const email = freshEmail('new');
 		const handle = `e2e${Date.now().toString(36)}`;

@@ -18,6 +18,7 @@ import { formatPrice, toCurrency } from '#lib/format';
 import { listMeta } from '#lib/meta';
 import { isoDay } from '#lib/server/reminders';
 import type { Actions, PageServerLoad, RequestEvent } from './$types';
+import { needsConfirming } from '#lib/server/confirmed';
 
 const viewerOf = (locals: App.Locals) => (locals.user ? { id: locals.user.id, email: locals.user.email } : null);
 
@@ -284,12 +285,12 @@ export const actions: Actions = {
 		return { unarchived: true };
 	},
 
-	deleteList: async (event) => {
+	deleteList: needsConfirming(async (event) => {
 		const { l } = await ownerList(event);
 		if (l.santaId) return fail(400, { settingsError: 'Leave the Secret Santa to remove this list.' });
 		await db.delete(list).where(eq(list.id, l.id));
 		redirect(303, '/lists');
-	},
+	}),
 
 	share: async (event) => {
 		const { me, l } = await ownerList(event);
