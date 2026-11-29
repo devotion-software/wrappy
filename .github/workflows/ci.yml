@@ -114,10 +114,12 @@ jobs:
         if: steps.pw-cache.outputs.cache-hit == 'true'
         run: bunx playwright install-deps chromium
       - run: bun run test:e2e
+      # Also when a test only passed on its retry, so flaky ones can be looked into.
       - name: Keep traces of failed tests
-        if: failure()
+        if: always()
         uses: actions/upload-artifact@v7
         with:
           name: playwright-traces
           path: test-results/
+          if-no-files-found: ignore
           retention-days: 7

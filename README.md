@@ -39,7 +39,7 @@ bun run test:e2e     # browser tests (Playwright); first time: bunx playwright i
 GitHub Actions (`.github/workflows/ci.yml`) runs on every push to `main` and every pull request:
 type check + production build, unit + database tests, and browser tests, each against MariaDB
 (and Mailpit for the browser tests) set up as in `docker-compose.yml` with `.env.example`.
-Traces from failed browser tests are kept as a `playwright-traces` artifact for a week.
+Traces from failed browser tests (including ones that passed on a retry) are kept as a `playwright-traces` artifact for a week.
 Coolify deploys `main` on push without waiting for CI, so fix a red run straight away.
 
 ## Database
