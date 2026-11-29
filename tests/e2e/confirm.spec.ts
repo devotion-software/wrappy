@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { addWishViaUi, createListViaUi, signInViaApi } from './helpers';
+import { addWishViaUi, createListViaUi, signInViaApi, waitForApp } from './helpers';
 
 /** Set SHOTS=<dir> to save screenshots of each step for a visual check. */
 const shot = async (page: Page, name: string) => {
@@ -21,6 +21,9 @@ test('delete an item and a list, confirming on the page', async ({ browser }) =>
 
 	// Cancel keeps the item.
 	await page.getByRole('link', { name: 'Edit Wool scarf' }).click();
+	await expect(page).toHaveURL(/\/items\//);
+	// Before the page's scripts load, the button would delete straight away without asking.
+	await waitForApp(page);
 	await page.getByRole('button', { name: 'Delete this item everywhere' }).click();
 	const box = page.getByRole('dialog');
 	await expect(box).toContainText('Delete this item from 1 list and everywhere else?');

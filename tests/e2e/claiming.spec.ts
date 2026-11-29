@@ -1,5 +1,5 @@
 import { expect, test, type Browser } from '@playwright/test';
-import { addWishViaUi, createListViaUi, signInViaApi } from './helpers';
+import { addWishViaUi, createListViaUi, signInViaApi, waitForApp } from './helpers';
 
 /** Owner makes a list with a secret link; returns the link and the owner's page. */
 async function listWithLink(browser: Browser, wishes: string[]) {
@@ -131,6 +131,9 @@ test.describe('claiming gifts without spoiling the surprise', () => {
 	test('friends chip in towards a group gift until it is covered', async ({ browser }) => {
 		const owner = await listWithLink(browser, ['Bike']);
 		await row(owner.page, 'Bike').getByRole('link', { name: 'Edit Bike' }).click();
+		await expect(owner.page).toHaveURL(/\/items\//);
+		// "Saved." only shows when the form is sent by the page's scripts, so wait for them.
+		await waitForApp(owner.page);
 		await owner.page.getByLabel('Price').fill('80');
 		await owner.page.getByLabel('Group gift: let people chip in towards it').check();
 		await owner.page.getByRole('button', { name: 'Save details' }).click();
