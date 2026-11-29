@@ -50,9 +50,19 @@
 	afterNavigate(({ from, to }) => {
 		const id = to?.params?.id;
 		if (!id) return;
-		const path = from?.url?.pathname;
-		if (path && from.url.origin === location.origin && path !== `/lists/${id}` && !path.startsWith(`/lists/${id}/`)) {
-			if (backLabel(path, data.owner.name, data.owner.username)) cameFrom.set(id, { path, href: path + from.url.search });
+		// A full page load (a link followed before the app loaded, or a new tab) has no `from`, so use
+		// the referrer instead.
+		let fromUrl = from?.url ?? null;
+		if (!fromUrl && document.referrer) {
+			try {
+				fromUrl = new URL(document.referrer);
+			} catch {
+				fromUrl = null;
+			}
+		}
+		const path = fromUrl?.pathname;
+		if (fromUrl && path && fromUrl.origin === location.origin && path !== `/lists/${id}` && !path.startsWith(`/lists/${id}/`)) {
+			if (backLabel(path, data.owner.name, data.owner.username)) cameFrom.set(id, { path, href: path + fromUrl.search });
 			else cameFrom.delete(id);
 		}
 		remembered = cameFrom.get(id) ?? null;
