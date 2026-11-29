@@ -856,3 +856,18 @@ describe('share with a group', () => {
 		expect(mockInvite).not.toHaveBeenCalled();
 	});
 });
+
+describe('/lists/[id] claiming when signed out', () => {
+	// The sign-in dialog needs JavaScript; without it the button posts here and comes back after signing in.
+	it('sends a signed-out guest to sign in and back to the list, claiming nothing', async () => {
+		const owner = await createUser();
+		const l = await createList(owner, { visibility: 'public' });
+		const it = await createItem(owner, {}, { lists: [l] });
+		const ev = fakeEvent({ user: null, path: `/lists/${l.id}`, params: { id: l.id }, form: { itemId: it.id } });
+		expect(await outcome(() => actions.claim(ev))).toEqual({
+			kind: 'redirect',
+			status: 303,
+			location: `/signin?next=${encodeURIComponent(`/lists/${l.id}`)}`
+		});
+	});
+});

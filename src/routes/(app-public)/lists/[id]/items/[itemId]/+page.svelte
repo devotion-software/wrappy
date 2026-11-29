@@ -3,6 +3,7 @@
 	import Icon from '#lib/components/ui/Icon.svelte';
 	import Gallery from '#lib/components/Gallery.svelte';
 	import ItemRow from '#lib/components/ItemRow.svelte';
+	import SignInDialog from '#lib/components/SignInDialog.svelte';
 	import { formatPrice } from '#lib/format';
 
 	let { data, form } = $props();
@@ -14,6 +15,7 @@
 		}
 	};
 	const firstName = $derived(data.ownerName.split(' ')[0]);
+	let signInDialog = $state<SignInDialog>();
 </script>
 
 <svelte:head><title>{data.item.title} — Wrappy</title></svelte:head>
@@ -51,8 +53,9 @@
 					item={{ ...data.item, cover: null, notes: null, link: null, price: null }}
 					listId={data.list.id}
 					mode="guest"
-					signedIn={!!data.user}
+					signedIn={!!data.user?.name}
 					ownerName={firstName}
+					onSignIn={data.user?.name ? undefined : (c) => signInDialog?.open(c)}
 					claimError={form?.claimError?.message ?? null}
 					occasions={data.occasions}
 					defaultOccasion={data.suggestedOccasion}
@@ -61,6 +64,7 @@
 			</div>
 		</Sheet>
 	</div>
+	{#if !data.user?.name}<SignInDialog bind:this={signInDialog} signedIn={!!data.user} ownerFirstName={firstName} />{/if}
 </main>
 
 <style>

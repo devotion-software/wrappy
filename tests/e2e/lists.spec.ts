@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { addWishViaUi, createListViaUi, freshEmail, latestEmail, signInViaApi, waitForApp } from './helpers';
+import { addWishViaUi, createListViaUi, freshEmail, latestEmail, otpFor, signInViaApi, waitForApp } from './helpers';
 
 test.describe('wish lists', () => {
 	test('the owner builds a list, and it shows on their lists page', async ({ page, context }) => {
@@ -63,7 +63,7 @@ test.describe('wish lists', () => {
 		await strangerCtx.close();
 	});
 
-	test('a public list can be read without signing in, but claiming asks you to sign in', async ({ page, context, browser }) => {
+	test('a public list can be read without signing in, and a new guest reserves without leaving it', async ({ page, context, browser }) => {
 		await signInViaApi(context);
 		const title = `Public ${Date.now()}`;
 		const id = await createListViaUi(page, title, 'public');
@@ -74,9 +74,94 @@ test.describe('wish lists', () => {
 		await guest.goto(`/lists/${id}`);
 		await expect(guest.getByRole('heading', { level: 1, name: title })).toBeVisible();
 		await expect(guest.getByText('Board game')).toBeVisible();
-		await guest.getByRole('link', { name: "I'll get it" }).click();
-		await expect(guest).toHaveURL(new RegExp(`/signin\\?next=${encodeURIComponent(`/lists/${id}`)}`));
+		await waitForApp(guest);
+		await guest.getByRole('button', { name: "I'll get it" }).click();
+
+		const dialog = guest.getByRole('dialog');
+		await expect(dialog.getByRole('heading', { name: 'Reserve Board game' })).toBeVisible();
+		const email = freshEmail('guest');
+		const sent = new Date(Date.now() - 1000);
+		await dialog.getByLabel('Email').fill(email);
+		await dialog.getByRole('button', { name: 'Email me a code' }).click();
+		await dialog.getByLabel('Code').fill(await otpFor(email, sent));
+		await dialog.getByRole('button', { name: 'Log in' }).click();
+		// A brand-new account says who it is first: other guests see who's getting what.
+		await dialog.getByLabel('Your name').fill('Nina Newcomer');
+		await dialog.getByRole('button', { name: 'Continue' }).click();
+
+		await expect(dialog).toBeHidden();
+		await expect(guest).toHaveURL(new RegExp(`/lists/${id}$`));
+		await expect(guest.getByText("you're getting this")).toBeVisible();
 		await anon.close();
+	});
+
+	test('a guest with an account signs in from a secret link and reserves straight away', async ({ page, context, browser }) => {
+		await signInViaApi(context);
+		const id = await createListViaUi(page, `Secret ${Date.now()}`);
+		await addWishViaUi(page, 'Teapot');
+		await page.getByRole('button', { name: 'Create a secret link' }).click();
+		const link = await page.getByLabel('Secret link').inputValue();
+
+		// They already have an account (with a name) from before.
+		const email = freshEmail('known');
+		const before = await browser.newContext();
+		await signInViaApi(before, { email, name: 'Kim Known' });
+		await before.close();
+		// otpFor allows a second of clock slack, so let that first code's email fall outside it.
+		await new Promise((r) => setTimeout(r, 1100));
+
+		const anon = await browser.newContext();
+		const guest = await anon.newPage();
+		await guest.goto(link);
+		await expect(guest).toHaveURL(new RegExp(`/lists/${id}$`));
+		await waitForApp(guest);
+		await guest.getByRole('button', { name: "I'll get it" }).click();
+		const dialog = guest.getByRole('dialog');
+		const sent = new Date(Date.now() - 1000);
+		await dialog.getByLabel('Email').fill(email);
+		await dialog.getByRole('button', { name: 'Email me a code' }).click();
+		await dialog.getByLabel('Code').fill(await otpFor(email, sent));
+		await dialog.getByRole('button', { name: 'Log in' }).click();
+
+		await expect(dialog).toBeHidden();
+		await expect(guest.getByText("you're getting this")).toBeVisible();
+		await anon.close();
+	});
+
+	test('if someone reserves it while you sign in, you’re told on the row', async ({ page, context, browser }) => {
+		await signInViaApi(context);
+		const id = await createListViaUi(page, `Race ${Date.now()}`, 'public');
+		await addWishViaUi(page, 'Kite');
+
+		const anon = await browser.newContext();
+		const guest = await anon.newPage();
+		await guest.goto(`/lists/${id}`);
+		await waitForApp(guest);
+		await guest.getByRole('button', { name: "I'll get it" }).click();
+		const dialog = guest.getByRole('dialog');
+		const email = freshEmail('slow');
+		const sent = new Date(Date.now() - 1000);
+		await dialog.getByLabel('Email').fill(email);
+		await dialog.getByRole('button', { name: 'Email me a code' }).click();
+		const code = await otpFor(email, sent);
+
+		// Meanwhile someone else gets it.
+		const fastCtx = await browser.newContext();
+		await signInViaApi(fastCtx, { name: 'Fran Fast' });
+		const fast = await fastCtx.newPage();
+		await fast.goto(`/lists/${id}`);
+		await waitForApp(fast);
+		await fast.getByRole('button', { name: "I'll get it" }).click();
+		await expect(fast.getByText("you're getting this")).toBeVisible();
+
+		await dialog.getByLabel('Code').fill(code);
+		await dialog.getByRole('button', { name: 'Log in' }).click();
+		await dialog.getByLabel('Your name').fill('Sid Slow');
+		await dialog.getByRole('button', { name: 'Continue' }).click();
+		await expect(dialog).toBeHidden();
+		await expect(guest.getByText('Someone else got there first.')).toBeVisible();
+		await anon.close();
+		await fastCtx.close();
 	});
 
 	test('inviting someone by email sends them a link to the list', async ({ page, context }) => {

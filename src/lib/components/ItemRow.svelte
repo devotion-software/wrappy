@@ -4,6 +4,7 @@
 	import { formatPrice, plural } from '#lib/format';
 	import type { ListItemView } from '#lib/server/lists';
 	import { writeIn, reducedMotion } from '#lib/motion';
+	import type { PendingClaim } from '#lib/components/SignInDialog.svelte';
 
 	interface Props {
 		item: ListItemView;
@@ -21,6 +22,11 @@
 		defaultOccasion?: string | null;
 		/** Names for occasion ids mentioned on claims. */
 		occasionNames?: Record<string, string>;
+		/**
+		 * Signed-out guests: open the sign-in dialog, which finishes this reservation afterwards.
+		 * Without it (or without JavaScript) the buttons go to the sign-in page instead.
+		 */
+		onSignIn?: (claim: PendingClaim) => void;
 	}
 	let {
 		item,
@@ -32,8 +38,11 @@
 		dragHandle,
 		occasions = [],
 		defaultOccasion = null,
-		occasionNames = {}
+		occasionNames = {},
+		onSignIn
 	}: Props = $props();
+	/** Show the real claim forms: signed in, or the sign-in dialog will take over. */
+	const canClaim = $derived(signedIn || !!onSignIn);
 	/** Only ask when there's a choice; with one left the server picks it. */
 	const askOccasion = $derived(occasions.length > 1);
 	const forName = (id: string | null | undefined) => (id && occasionNames[id] ? `for ${occasionNames[id]}` : '');
@@ -86,7 +95,12 @@
 	let pending = $state(false);
 	/** Bumped on a successful claim / mark-as-bought to replay the celebration burst. */
 	let burst = $state(0);
-	const submit = ({ action }: { action: URL }) => {
+	const submit = ({ action, formData, cancel }: { action: URL; formData: FormData; cancel: () => void }) => {
+		if (!signedIn && onSignIn) {
+			cancel();
+			onSignIn({ action: action.href, fields: formData, title: item.title, kind: /\/chipIn\b/.test(action.search) ? 'chipIn' : 'claim' });
+			return;
+		}
 		pending = true;
 		return async ({ result, update }: { result: { type: string }; update: () => Promise<void> }) => {
 			await update();
@@ -140,7 +154,7 @@
 			<a href={detailHref} class="btn btn-icon" aria-label="Edit {item.title}"><Icon name="edit" /></a>
 		{:else if group && !mine && !claims.full}
 			{#if takenNote}<span class="note" in:writeIn>{takenNote}</span>{/if}
-			{#if signedIn}
+			{#if canClaim}
 				<form method="POST" action="?/chipIn" class="pick" use:enhance={submit}>
 					<input type="hidden" name="itemId" value={item.id} />
 					<label for="chip-{item.id}" class="sr-only">How much will you chip in towards {item.title}?</label>
@@ -166,7 +180,7 @@
 			{/if}
 		{:else if !mine && !claims.full}
 			{#if takenNote}<span class="note" in:writeIn>{takenNote}</span>{/if}
-			{#if signedIn}
+			{#if canClaim}
 				<form method="POST" action="?/claim" class="pick" use:enhance={submit}>
 					<input type="hidden" name="itemId" value={item.id} />
 					{#if askOccasion}

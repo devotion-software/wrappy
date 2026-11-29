@@ -30,6 +30,7 @@
 	import Checkbox from '#lib/components/ui/Checkbox.svelte';
 	import ItemRow from '#lib/components/ItemRow.svelte';
 	import ExtraRow from '#lib/components/ExtraRow.svelte';
+	import SignInDialog from '#lib/components/SignInDialog.svelte';
 	import SharePanel from '#lib/components/SharePanel.svelte';
 	import ListSettingsFields from '#lib/components/ListSettingsFields.svelte';
 	import PasteList from '#lib/components/PasteList.svelte';
@@ -44,6 +45,9 @@
 	const mode = $derived(data.isOwner ? 'owner' : 'guest');
 	const firstName = $derived(data.owner.name.split(' ')[0]);
 	const isSanta = $derived(!!data.list.santaId);
+	/** Guests who still need to sign in (or name themselves) reserve through the sign-in dialog. */
+	const needsSignIn = $derived(!data.isOwner && !data.user?.name);
+	let signInDialog = $state<SignInDialog>();
 
 	// Remember the page this list was opened from, unless it was one of this list's own pages.
 	let remembered = $state<{ path: string; href: string } | null>(null);
@@ -274,8 +278,9 @@
 							{item}
 							listId={data.list.id}
 							{mode}
-							signedIn={!!data.user}
+							signedIn={!!data.user?.name}
 							ownerName={firstName}
+							onSignIn={needsSignIn ? (c) => signInDialog?.open(c) : undefined}
 							claimError={form?.claimError?.itemId === item.id ? form.claimError.message : null}
 							occasions={openOccasions}
 							{defaultOccasion}
@@ -595,13 +600,21 @@
 						Tap <strong>I'll get it</strong> to reserve a gift so nobody else buys it, then mark it as bought. {firstName} never sees
 						what's been reserved.{isSanta ? '' : ` Got something that isn't on the list, or have an idea? Add it under Not on the list.`}
 					</p>
-					{#if !data.user}
-						<a href="/signin?next=/lists/{data.list.id}" class="btn btn-primary btn-md signin">Log in to reserve gifts</a>
+					{#if !data.user?.name}
+						<a
+							href="/signin?next=/lists/{data.list.id}"
+							class="btn btn-primary btn-md signin"
+							onclick={(e) => {
+								e.preventDefault();
+								signInDialog?.open();
+							}}>Log in to reserve gifts</a
+						>
 					{/if}
 				</Sheet>
 			{/if}
 		</aside>
 	</div>
+	{#if needsSignIn}<SignInDialog bind:this={signInDialog} signedIn={!!data.user} ownerFirstName={firstName} />{/if}
 </main>
 
 <style>
