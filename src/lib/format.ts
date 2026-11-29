@@ -51,3 +51,11 @@ export function toCurrency(value: unknown, fallback: string | null = DEFAULT_CUR
 	if ((CURRENCIES as readonly string[]).includes(c)) return c as Currency;
 	return fallback && (CURRENCIES as readonly string[]).includes(fallback) ? (fallback as Currency) : DEFAULT_CURRENCY;
 }
+
+export const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+/** "12 March" for a day-and-month birthday stored as '03-12'. */
+export function birthdayLabel(mmdd: string): string {
+	const [m, d] = mmdd.split('-').map(Number);
+	return `${d} ${MONTHS[m - 1]}`;
+}

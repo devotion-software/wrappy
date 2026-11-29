@@ -1,6 +1,7 @@
 <script lang="ts">
 	import Avatar from '#lib/components/ui/Avatar.svelte';
 	import ListCard from '#lib/components/ListCard.svelte';
+	import AboutCard from '#lib/components/AboutCard.svelte';
 
 	let { data } = $props();
 	const isMe = $derived(data.user?.id === data.profileUserId);
@@ -16,6 +17,12 @@
 			<p class="meta">@{data.profile.username}</p>
 		</div>
 	</div>
+
+	{#if data.about}
+		<div class="about"><AboutCard about={data.about} name={data.profile.name.split(' ')[0]} /></div>
+	{:else if isMe}
+		<p class="meta"><a href="/account#about">Add your sizes and favourites</a> to help friends choose.</p>
+	{/if}
 
 	<section class="block">
 		<h2 class="section-title">Public lists</h2>
@@ -56,6 +63,9 @@
 		display: flex;
 		flex-direction: column;
 		gap: 40px;
+	}
+	.about {
+		max-width: 520px;
 	}
 	.who {
 		display: flex;

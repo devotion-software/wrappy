@@ -134,6 +134,13 @@
       "when": 1795969753530,
       "tag": "0018_gift_budget",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "5",
+      "when": 1795979583386,
+      "tag": "0019_profile_about",
+      "breakpoints": true
     }
   ]
 }

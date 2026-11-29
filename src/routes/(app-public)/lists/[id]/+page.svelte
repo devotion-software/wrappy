@@ -32,6 +32,7 @@
 	import ItemRow from '#lib/components/ItemRow.svelte';
 	import ExtraRow from '#lib/components/ExtraRow.svelte';
 	import SignInDialog from '#lib/components/SignInDialog.svelte';
+	import AboutCard from '#lib/components/AboutCard.svelte';
 	import SharePanel from '#lib/components/SharePanel.svelte';
 	import ListSettingsFields from '#lib/components/ListSettingsFields.svelte';
 	import PasteList from '#lib/components/PasteList.svelte';
@@ -590,7 +591,11 @@
 				</Sheet>
 
 				<a href="/gifts" class="aside-link write"><Icon name="tick" size={20} />Opened your presents? Mark who they were from</a>
+				{#if !data.hasAbout}
+					<a href="/account#about" class="aside-link write"><Icon name="edit" size={20} />Add your sizes and favourites to help friends choose</a>
+				{/if}
 			{:else}
+				{#if data.about}<AboutCard about={data.about} name={firstName} />{/if}
 				<Sheet margin={false} padding="24px">
 					<h2 class="hand h2">How this works</h2>
 					<p class="copy">

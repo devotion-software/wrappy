@@ -7,11 +7,19 @@ import { toCurrency } from '#lib/format';
 import { getEmailPrefs, REMINDER_KINDS, REMINDER_LABELS, setEmailPrefs } from '#lib/server/emailPrefs';
 import { accountSummary, deleteAccount } from '#lib/server/account';
 import { needsConfirming } from '#lib/server/confirmed';
+import { addBirthdayToList, birthdayLists, getAbout, parseAboutForm, saveAbout } from '#lib/server/about';
+import { isoDay } from '#lib/server/reminders';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals }) => {
-	const [prefs, summary] = await Promise.all([getEmailPrefs(locals.user!.id), accountSummary(locals.user!.id)]);
-	return { emails: REMINDER_KINDS.map((kind) => ({ kind, label: REMINDER_LABELS[kind], on: prefs[kind] })), summary };
+	const me = locals.user!.id;
+	const [prefs, summary, about, lists] = await Promise.all([getEmailPrefs(me), accountSummary(me), getAbout(me), birthdayLists(me)]);
+	return {
+		emails: REMINDER_KINDS.map((kind) => ({ kind, label: REMINDER_LABELS[kind], on: prefs[kind] })),
+		summary,
+		about,
+		birthdayLists: lists
+	};
 };
 
 export const actions: Actions = {
@@ -29,6 +37,20 @@ export const actions: Actions = {
 			if (problem) return fail(400, { usernameError: problem });
 		}
 		return { saved: true };
+	},
+	/** About me: sizes, favourites and a birthday, for people choosing presents. */
+	about: async ({ request, locals }) => {
+		const parsed = parseAboutForm(await request.formData());
+		if ('error' in parsed) return fail(400, { aboutError: parsed.error });
+		await saveAbout(locals.user!.id, parsed.about);
+		return { aboutSaved: true };
+	},
+	/** Put their birthday on one of their lists as an occasion. */
+	birthdayOccasion: async ({ request, locals }) => {
+		const listId = String((await request.formData()).get('listId') ?? '');
+		const res = await addBirthdayToList(locals.user!.id, listId, isoDay(new Date()));
+		if ('error' in res) return fail(400, { birthdayError: res.error });
+		return { birthdayAdded: res.added };
 	},
 	/** Reminder emails: each kind is a checkbox; unticked boxes aren't submitted, so absent = off. */
 	emails: async ({ request, locals }) => {

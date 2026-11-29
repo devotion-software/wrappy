@@ -47,3 +47,36 @@ test('a guest downloads their data, then deletes their account keeping the prese
 
 	for (const c of [ownerCtx, ginaCtx, samCtx]) await c.close();
 });
+
+test('About me shows on your list for guests, and your birthday can go on the list', async ({ browser }) => {
+	const ownerCtx = await browser.newContext();
+	await signInViaApi(ownerCtx, { name: 'Ada Owner' });
+	const owner = await ownerCtx.newPage();
+	const title = `Wishes ${Date.now()}`;
+	const listId = await createListViaUi(owner, title, 'public');
+
+	await owner.goto('/account');
+	await waitForApp(owner);
+	await owner.getByLabel('Sizes').fill('Medium, shoes 6');
+	await owner.getByLabel('Best avoided').fill('Scented candles');
+	await owner.getByLabel('Day').selectOption('12');
+	await owner.getByLabel('Month').selectOption({ label: 'March' });
+	await owner.getByRole('button', { name: 'Save', exact: true }).nth(1).click();
+	await expect(owner.getByText('Put your birthday (12 March) on a list?')).toBeVisible();
+	await owner.getByRole('button', { name: `Add to ${title}` }).click();
+	await expect(owner.getByText(`Added your birthday to ${title}.`)).toBeVisible();
+
+	const guestCtx = await browser.newContext();
+	await signInViaApi(guestCtx, { name: 'Gus Guest' });
+	const guest = await guestCtx.newPage();
+	await guest.goto(`/lists/${listId}`);
+	const card = guest.locator('.about-card');
+	await expect(card.getByRole('heading', { name: 'About Ada' })).toBeVisible();
+	await expect(card.getByText('Medium, shoes 6')).toBeVisible();
+	await expect(card.getByText('Scented candles')).toBeVisible();
+	await expect(card.getByText('12 March')).toBeVisible();
+	// The list now has the birthday as an occasion.
+	await expect(guest.getByText(/· Birthday /)).toBeVisible();
+
+	for (const c of [ownerCtx, guestCtx]) await c.close();
+});

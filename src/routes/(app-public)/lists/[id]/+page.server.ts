@@ -1,3 +1,4 @@
+import { getAbout } from '#lib/server/about';
 import { error, fail, redirect } from '@sveltejs/kit';
 import { and, asc, desc, eq, inArray, isNull, notInArray } from 'drizzle-orm';
 import { db } from '#lib/server/db';
@@ -28,14 +29,16 @@ export const load: PageServerLoad = async ({ params, locals, cookies, url }) => 
 	const l = access.list;
 	const viewerId = locals.user?.id ?? null;
 
-	const [[owner], items, santaRow, occasions, extras] = await Promise.all([
+	const [[owner], items, santaRow, occasions, extras, about] = await Promise.all([
 		db.select({ id: user.id, name: user.name, username: user.username }).from(user).where(eq(user.id, l.ownerId)),
 		loadListItems(l, viewerId),
 		l.santaId
 			? db.select().from(santa).where(eq(santa.id, l.santaId)).then((r) => r[0] ?? null)
 			: Promise.resolve(null),
 		l.santaId ? Promise.resolve([]) : listOccasions(l.id),
-		loadExtras(l, viewerId)
+		loadExtras(l, viewerId),
+		// Guests see it; the owner only needs to know whether there is one.
+		getAbout(l.ownerId)
 	]);
 
 	// Names for every occasion a guest might see mentioned (an item can carry another list's occasion).
@@ -68,7 +71,9 @@ export const load: PageServerLoad = async ({ params, locals, cookies, url }) => 
 		santa: santaRow
 			? { id: santaRow.id, name: santaRow.name, limit: formatPrice(santaRow.priceLimit, santaRow.currency) }
 			: null,
-		meta: listMeta(l, owner.name, items.length)
+		meta: listMeta(l, owner.name, items.length),
+		about: access.isOwner ? null : about,
+		hasAbout: !!about
 	};
 
 	if (!access.isOwner) return { ...base, owned: null };

@@ -6,9 +6,13 @@
 	import { authClient } from '#lib/auth-client';
 	import Sheet from '#lib/components/ui/Sheet.svelte';
 	import Icon from '#lib/components/ui/Icon.svelte';
-	import { CURRENCIES, plural } from '#lib/format';
+	import { CURRENCIES, MONTHS, birthdayLabel, plural } from '#lib/format';
 
 	let { data, form } = $props();
+	const bMonth = $derived(data.about?.birthday ? Number(data.about.birthday.slice(0, 2)) : 0);
+	const bDay = $derived(data.about?.birthday ? Number(data.about.birthday.slice(3)) : 0);
+	/** Lists the birthday could still go on. */
+	const birthdayTargets = $derived(data.birthdayLists.filter((l) => !l.hasBirthday));
 	let passkeys = $state<{ id: string; name?: string | null; createdAt?: Date | string | null }[]>([]);
 	let note = $state('');
 
@@ -69,6 +73,74 @@
 				{#if form?.saved}<span class="meta" role="status">Saved.</span>{/if}
 			</div>
 		</form>
+	</Sheet>
+
+	<Sheet margin={false} padding="24px">
+		<h2 class="hand h2" id="about">About me</h2>
+		<p class="copy">
+			Help friends choose: sizes, colours you love, things you'd rather not get. Anyone who can see one of your lists sees this.
+			Leave out anything you like.
+		</p>
+		<form method="POST" action="?/about" class="stack" use:enhance={() => async ({ update }) => update({ reset: false })}>
+			<div class="field">
+				<label for="about-sizes">Sizes</label>
+				<input id="about-sizes" name="sizes" class="line-input" maxlength="300" placeholder="Clothes M, shoes 6, ring L" value={data.about?.sizes ?? ''} />
+			</div>
+			<div class="field">
+				<label for="about-colours">Favourite colours</label>
+				<input id="about-colours" name="colours" class="line-input" maxlength="200" placeholder="Forest green, mustard" value={data.about?.colours ?? ''} />
+			</div>
+			<div class="field">
+				<label for="about-likes">Things I love</label>
+				<textarea id="about-likes" name="likes" class="line-input area" maxlength="600" rows="2" placeholder="Board games, anything lemon, hiking">{data.about?.likes ?? ''}</textarea>
+			</div>
+			<div class="field">
+				<label for="about-avoid">Best avoided</label>
+				<textarea id="about-avoid" name="avoid" class="line-input area" maxlength="600" rows="2" placeholder="Scented candles, more mugs">{data.about?.avoid ?? ''}</textarea>
+			</div>
+			<fieldset class="field birthday">
+				<legend class="label">Birthday <span class="opt">(day and month only)</span></legend>
+				<div class="birthday-row">
+					<label for="about-day" class="sr-only">Day</label>
+					<select id="about-day" name="birthdayDay" class="line-input select">
+						<option value="" selected={!bDay}>Day</option>
+						{#each Array.from({ length: 31 }, (_, i) => i + 1) as d (d)}<option value={d} selected={d === bDay}>{d}</option>{/each}
+					</select>
+					<label for="about-month" class="sr-only">Month</label>
+					<select id="about-month" name="birthdayMonth" class="line-input select">
+						<option value="" selected={!bMonth}>Month</option>
+						{#each MONTHS as m, i (m)}<option value={i + 1} selected={i + 1 === bMonth}>{m}</option>{/each}
+					</select>
+				</div>
+			</fieldset>
+			{#if form?.aboutError}<p class="field-error" role="alert">{form.aboutError}</p>{/if}
+			<div class="row-actions">
+				<button class="btn btn-dark btn-md">Save</button>
+				{#if form?.aboutSaved}<span class="meta" role="status">Saved.</span>{/if}
+			</div>
+		</form>
+
+		{#if data.about?.birthday && birthdayTargets.length}
+			<form method="POST" action="?/birthdayOccasion" class="birthday-list" use:enhance>
+				<p class="copy">
+					Put your birthday ({birthdayLabel(data.about.birthday)}) on a list? Friends can say a present is for it, and you'll open those
+					separately.
+				</p>
+				<div class="row-actions">
+					{#if birthdayTargets.length > 1}
+						<label for="birthday-list" class="sr-only">Which list</label>
+						<select id="birthday-list" name="listId" class="line-input select">
+							{#each birthdayTargets as l (l.id)}<option value={l.id}>{l.title}</option>{/each}
+						</select>
+					{:else}
+						<input type="hidden" name="listId" value={birthdayTargets[0].id} />
+					{/if}
+					<button class="btn btn-outline">Add to {birthdayTargets.length > 1 ? 'list' : birthdayTargets[0].title}</button>
+				</div>
+				{#if form?.birthdayError}<p class="field-error" role="alert">{form.birthdayError}</p>{/if}
+			</form>
+		{/if}
+		{#if form?.birthdayAdded}<p class="meta" role="status">Added your birthday to {form.birthdayAdded}.</p>{/if}
 	</Sheet>
 
 	<Sheet margin={false} padding="24px">
@@ -238,6 +310,31 @@
 		align-items: center;
 		gap: 8px;
 		font-size: 15px;
+	}
+	.area {
+		resize: vertical;
+		min-height: 48px;
+	}
+	.birthday {
+		border: 0;
+		padding: 0;
+		margin: 0;
+	}
+	.birthday-row {
+		display: flex;
+		gap: 16px;
+	}
+	.birthday-row select {
+		flex: 0 1 160px;
+	}
+	.opt {
+		font-weight: 400;
+		color: var(--muted);
+	}
+	.birthday-list {
+		margin-top: 22px;
+		padding-top: 18px;
+		border-top: 1px solid var(--rule);
 	}
 	.danger-title {
 		margin: 28px 0 6px;

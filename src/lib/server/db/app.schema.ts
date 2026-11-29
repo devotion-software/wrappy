@@ -268,6 +268,25 @@ export const listExtra = mysqlTable(
 );
 
 /**
+ * "About me": what someone tells people choosing presents for them. Shown to anyone who can see
+ * one of their lists. The birthday is day and month only ('MM-DD'), so it never gives away an age.
+ */
+export const profileAbout = mysqlTable('profile_about', {
+	userId: userRef('user_id')
+		.primaryKey()
+		.references(() => user.id, { onDelete: 'cascade' }),
+	sizes: varchar('sizes', { length: 300 }),
+	colours: varchar('colours', { length: 200 }),
+	likes: text('likes'),
+	avoid: text('avoid'),
+	birthday: char('birthday', { length: 5 }),
+	updatedAt: timestamp('updated_at', { fsp: 3 })
+		.defaultNow()
+		.$onUpdate(() => new Date())
+		.notNull()
+});
+
+/**
  * How much a giver means to spend on one person, for the "Presents I'm giving" page. Private to
  * the giver; the recipient never sees it.
  */

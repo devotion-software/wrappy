@@ -30,6 +30,7 @@ import { newId } from './ids';
 import { deleteAllItemImages } from './images';
 import { allReceived } from './gifts';
 import { getEmailPrefs } from './emailPrefs';
+import { getAbout } from './about';
 import { imageUrl } from '#lib/images';
 
 /** What other people see where someone who deleted their account used to be. */
@@ -165,7 +166,8 @@ export async function exportAccount(userId: string, origin: string) {
 		santas,
 		messages,
 		budgets,
-		prefs
+		prefs,
+		about
 	] = await Promise.all([
 		listIds.length ? db.select().from(listOccasion).where(inArray(listOccasion.listId, listIds)) : [],
 		listIds.length ? db.select({ listId: listShare.listId, email: listShare.email }).from(listShare).where(inArray(listShare.listId, listIds)) : [],
@@ -206,7 +208,8 @@ export async function exportAccount(userId: string, origin: string) {
 			.from(giftBudget)
 			.innerJoin(user, eq(user.id, giftBudget.recipientId))
 			.where(eq(giftBudget.userId, userId)),
-		getEmailPrefs(userId)
+		getEmailPrefs(userId),
+		getAbout(userId)
 	]);
 
 	const listTitle = new Map(lists.map((l) => [l.id, l.title]));
@@ -220,6 +223,7 @@ export async function exportAccount(userId: string, origin: string) {
 			joined: me.createdAt,
 			emails: prefs
 		},
+		aboutMe: about,
 		lists: lists.map((l) => ({
 			title: l.title,
 			description: l.description,
