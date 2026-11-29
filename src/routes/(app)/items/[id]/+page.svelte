@@ -10,6 +10,7 @@
 	import { plural } from '#lib/format';
 	import { slide } from '#lib/motion';
 	import { ask, confirmSubmit } from '#lib/confirm.svelte';
+	import { announce } from '#lib/announce.svelte';
 
 	let { data, form } = $props();
 
@@ -90,6 +91,8 @@
 		else return;
 		e.preventDefault();
 		saveOrder();
+		const at = order.indexOf(id) + 1;
+		announce(at === 1 ? `Moved to 1 of ${order.length}. This is the cover picture now.` : `Moved to ${at} of ${order.length}.`);
 		queueMicrotask(() => document.getElementById(`img-${id}`)?.focus());
 	}
 

@@ -4,6 +4,7 @@
 	import { formatPrice, plural } from '#lib/format';
 	import type { ListItemView } from '#lib/server/lists';
 	import { writeIn, reducedMotion } from '#lib/motion';
+	import { announce, actionName } from '#lib/announce.svelte';
 	import type { PendingClaim } from '#lib/components/SignInDialog.svelte';
 
 	interface Props {
@@ -106,8 +107,20 @@
 			await update();
 			pending = false;
 			if (result.type === 'success' && /[?&]\/(claim|bought|chipIn)\b/.test(action.search) && !reducedMotion()) burst++;
-			if (result.type === 'success') amount = '';
+			if (result.type === 'success') {
+				amount = '';
+				const said = done[actionName(action)];
+				if (said) announce(said(item.title));
+			}
 		};
+	};
+	/** What to tell screen readers once each action has worked. */
+	const done: Record<string, (title: string) => string> = {
+		claim: (t) => `You're getting ${t}.`,
+		chipIn: (t) => `You're chipping in towards ${t}.`,
+		bought: (t) => `Marked ${t} as bought.`,
+		unclaim: (t) => `You're not getting ${t} any more.`,
+		setOccasion: (t) => `Changed which occasion ${t} is for.`
 	};
 	const sparks = Array.from({ length: 8 }, (_, i) => i * 45);
 </script>

@@ -5,6 +5,7 @@
 	import Icon from '#lib/components/ui/Icon.svelte';
 	import { askFirst } from '#lib/confirm.svelte';
 	import { writeIn } from '#lib/motion';
+	import { announce, actionName } from '#lib/announce.svelte';
 	import type { ExtraView } from '#lib/server/extras';
 
 	/** One thing a guest added that isn't on the list: an idea anyone can get, or a present someone's got. */
@@ -42,12 +43,25 @@
 	}
 
 	let pending = $state(false);
-	const submit = () => {
+	/** What to tell screen readers once each action has worked. */
+	const done: Record<string, (title: string) => string> = {
+		claimExtra: (t) => `You're getting ${t}.`,
+		boughtExtra: (t) => `Marked ${t} as bought.`,
+		unclaimExtra: (t) => `You're not getting ${t} any more.`,
+		setExtraOccasion: (t) => `Changed which occasion ${t} is for.`,
+		editExtra: () => 'Saved.',
+		removeExtra: (t) => `Removed ${t}.`
+	};
+	const submit = ({ action }: { action: URL }) => {
 		pending = true;
+		const title = x.title;
 		return async ({ result, update }: { result: { type: string }; update: (o?: { reset?: boolean }) => Promise<void> }) => {
 			await update({ reset: false });
 			pending = false;
-			if (result.type === 'success') editing = false;
+			if (result.type === 'success') {
+				editing = false;
+				announce(done[actionName(action)]?.(title) ?? 'Done.');
+			}
 		};
 	};
 	const confirmRemove = askFirst(

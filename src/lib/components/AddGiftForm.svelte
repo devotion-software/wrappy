@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
+	import { announce } from '#lib/announce.svelte';
 	import Icon from '#lib/components/ui/Icon.svelte';
 
 	/** Line input for noting a present that wasn't on a list. */
@@ -19,11 +20,13 @@
 	method="POST"
 	{action}
 	class="add-gift"
-	use:enhance={() => {
+	use:enhance={({ formData }) => {
 		busy = true;
-		return async ({ update }) => {
+		const title = String(formData.get('title') ?? '').trim();
+		return async ({ update, result }) => {
 			await update();
 			busy = false;
+			if (result.type === 'success') announce(`Added ${title}.`);
 		};
 	}}
 >

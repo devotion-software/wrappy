@@ -17,6 +17,8 @@ test.describe('wish lists', () => {
 		await expect(page.getByText('Woolly hat', { exact: true })).toBeVisible();
 		await expect(input).toHaveValue('');
 		await expect(input).toBeFocused();
+		// Screen readers are told it worked.
+		await expect(page.locator('[data-announcer]')).toHaveText('Added Woolly hat.');
 
 		await page.goto('/lists');
 		await expect(page.getByText(title)).toBeVisible();

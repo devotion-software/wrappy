@@ -25,6 +25,7 @@
 	import { page } from '$app/state';
 	import { enhance, deserialize } from '$app/forms';
 	import { ask, askFirst, confirmSubmit } from '#lib/confirm.svelte';
+	import { announce, actionName } from '#lib/announce.svelte';
 	import { afterNavigate, invalidateAll } from '$app/navigation';
 	import Sheet from '#lib/components/ui/Sheet.svelte';
 	import Icon from '#lib/components/ui/Icon.svelte';
@@ -94,9 +95,7 @@
 	const occasionLabel = (id: string | null) => (id && data.occasionNames[id] ? ` · for ${data.occasionNames[id]}` : '');
 	const confirmOpen =
 		(name: string) =>
-		askFirst(`Opened your ${name} presents? You'll see what was bought for ${name}, and this can't be undone.`, { yes: "Yes, I've opened them" }, () =>
-			busyEnhance()
-		);
+		askFirst(`Opened your ${name} presents? You'll see what was bought for ${name}, and this can't be undone.`, { yes: "Yes, I've opened them" }, busyEnhance);
 
 	let dragId = $state<string | null>(null);
 	let armed = $state<string | null>(null);
@@ -131,15 +130,52 @@
 		[next[i], next[j]] = [next[j], next[i]];
 		order = next;
 		saveOrder();
+		announce(`Moved to ${j + 1} of ${order.length}.`);
 		queueMicrotask(() => document.getElementById(`handle-${id}`)?.focus());
 	}
 
 	let busy = $state(false);
-	const busyEnhance = () => {
+	type Done = { type: string; data?: Record<string, any> };
+	/** What to tell screen readers once an action on this page has worked. */
+	function doneMessage(action: URL, formData: FormData, result: Done): string | null {
+		if (result.type !== 'success') return null;
+		const d = result.data ?? {};
+		const field = (k: string) => String(formData.get(k) ?? '').trim();
+		switch (actionName(action)) {
+			case 'addWish':
+				return d.found ? `Added ${d.found.title}.` : `Added ${field('wish')}.`;
+			case 'addManual':
+			case 'addExtra':
+				return `Added ${field('title')}.`;
+			case 'addExisting': {
+				const n = formData.getAll('itemId').length;
+				return `Added ${plural(n, 'item')} to the list.`;
+			}
+			case 'restoreItem':
+				return 'Put it back on the list.';
+			case 'addOccasion':
+				return `Added ${field('name')}.`;
+			case 'updateOccasion':
+				return `Saved ${field('name')}.`;
+			case 'removeOccasion':
+				return 'Removed the occasion.';
+			case 'openOccasion':
+				return 'Opened. You can see what was bought for it now.';
+			case 'settings':
+				return 'Saved your changes.';
+			case 'archive':
+				return 'Archived the list.';
+			default:
+				return null;
+		}
+	}
+	const busyEnhance = ({ action, formData }: { action: URL; formData: FormData }) => {
 		busy = true;
-		return async ({ update }: { update: (o?: { reset?: boolean }) => Promise<void> }) => {
+		return async ({ update, result }: { update: (o?: { reset?: boolean }) => Promise<void>; result: Done }) => {
 			await update();
 			busy = false;
+			const said = doneMessage(action, formData, result);
+			if (said) announce(said);
 		};
 	};
 
@@ -150,7 +186,10 @@
 		return async ({ result, update }: { result: { type: string }; update: (o?: { reset?: boolean }) => Promise<void> }) => {
 			await update({ reset: false });
 			busy = false;
-			if (result.type === 'success') editingOcc = null;
+			if (result.type === 'success') {
+				editingOcc = null;
+				announce('Saved the occasion.');
+			}
 		};
 	};
 
@@ -163,12 +202,15 @@
 	// SvelteKit moves focus to the page after a successful action; keep it in the add input
 	// so the owner can type the next item straight away.
 	let addInput = $state<HTMLInputElement>();
-	const addEnhance = () => {
+	const addEnhance = ({ action, formData }: { action: URL; formData: FormData }) => {
 		busy = true;
-		return async ({ update }: { update: (o?: { reset?: boolean }) => Promise<void> }) => {
+		return async ({ update, result }: { update: (o?: { reset?: boolean }) => Promise<void>; result: Done }) => {
 			await update();
 			busy = false;
 			addInput?.focus();
+			const said = doneMessage(action, formData, result);
+			if (said) announce(said);
+			else if (result.type === 'failure' && result.data?.manualUrl) announce("We couldn't read that page. Add the details below.");
 		};
 	};
 

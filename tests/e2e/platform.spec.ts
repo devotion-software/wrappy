@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { waitForApp } from './helpers';
 
 test.describe('platform', () => {
 	test('health check reports the database is reachable', async ({ request }) => {
@@ -35,6 +36,23 @@ test.describe('platform', () => {
 		expect(res?.status()).toBe(200);
 		await expect(page).toHaveTitle(/Wrappy/);
 		expect(errors).toEqual([]);
+	});
+
+	test('on a phone, the landing header fits on one line and nothing scrolls sideways @mobile', async ({ page }) => {
+		await page.setViewportSize({ width: 320, height: 700 });
+		await page.goto('/');
+		await waitForApp(page);
+		const header = page.locator('header.top');
+		const logIn = header.getByRole('link', { name: 'Log in' });
+		const start = header.getByRole('link', { name: 'Start a list' });
+		await expect(logIn).toBeVisible();
+		await expect(start).toBeVisible();
+		await expect(header.getByRole('link', { name: 'How it works' })).toBeHidden();
+		const [a, b] = [await logIn.boundingBox(), await start.boundingBox()];
+		expect(Math.abs(a!.y + a!.height / 2 - (b!.y + b!.height / 2))).toBeLessThan(4);
+		// Once the hero has finished popping in.
+		await page.waitForTimeout(1200);
+		expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 	});
 
 	test('the site can be installed: manifest, icons and an offline page', async ({ page, request }) => {

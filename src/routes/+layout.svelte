@@ -6,6 +6,7 @@
 	import { page } from '$app/state';
 	import { reducedMotion } from '#lib/motion';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
+	import Announcer from '#lib/components/Announcer.svelte';
 	import { SITE_META, type PageMeta } from '#lib/meta';
 	let { children } = $props();
 
@@ -48,3 +49,4 @@
 
 {@render children()}
 <ConfirmDialog />
+<Announcer />

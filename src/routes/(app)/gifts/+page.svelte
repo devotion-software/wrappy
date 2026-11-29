@@ -2,6 +2,7 @@
 	import { app } from '#lib/ready.svelte';
 	import { enhance } from '$app/forms';
 	import { askFirst } from '#lib/confirm.svelte';
+	import { announce } from '#lib/announce.svelte';
 	import type { SubmitFunction } from '$app/forms';
 	import Sheet from '#lib/components/ui/Sheet.svelte';
 	import Checkbox from '#lib/components/ui/Checkbox.svelte';
@@ -28,12 +29,22 @@
 	const confirmReveal = (who: string) =>
 		askFirst(
 			`Only do this once you've opened your presents. You'll see what ${who} marked as bought, and this can't be undone. Presents for an occasion you haven't opened yet stay hidden.`,
-			{ yes: "Yes, I've opened them" }
+			{ yes: "Yes, I've opened them" },
+			() => announceAfter(`Done. You can see what ${who} bought now.`)
 		);
 	const confirmOpen = (name: string) =>
-		askFirst(`Opened your ${name} presents? You'll see what was bought for ${name}, and this can't be undone.`, {
-			yes: "Yes, I've opened them"
-		});
+		askFirst(
+			`Opened your ${name} presents? You'll see what was bought for ${name}, and this can't be undone.`,
+			{ yes: "Yes, I've opened them" },
+			() => announceAfter(`Opened. You can see what was bought for ${name} now.`)
+		);
+	/** The usual form update, then tell screen readers it worked. */
+	const announceAfter =
+		(message: string) =>
+		async ({ result, update }: { result: { type: string }; update: () => Promise<void> }) => {
+			await update();
+			if (result.type === 'success') announce(message);
+		};
 </script>
 
 <svelte:head><title>Presents received — Wrappy</title></svelte:head>

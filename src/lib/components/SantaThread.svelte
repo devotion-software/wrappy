@@ -1,6 +1,7 @@
 <script lang="ts">
 	/** One anonymous Secret Santa conversation: with the person you drew, or with your own Santa. */
 	import { enhance } from '$app/forms';
+	import { announce } from '#lib/announce.svelte';
 	import type { ThreadMessage } from '#lib/server/santaMessages';
 
 	interface Props {
@@ -44,8 +45,11 @@
 			busy = true;
 			return async ({ result, update }) => {
 				await update({ reset: false });
-				if (result.type === 'success') text = '';
 				busy = false;
+				if (result.type === 'success') {
+					text = '';
+					announce('Message sent.');
+				}
 			};
 		}}
 	>

@@ -23,8 +23,8 @@
 <header class="container top">
 	<Logo />
 	<nav>
-		<a href="#how">How it works</a>
-		<a href="#santa">Secret Santa</a>
+		<a href="#how" class="jump">How it works</a>
+		<a href="#santa" class="jump">Secret Santa</a>
 		<a href="/signin">Log in</a>
 		<a href="/signin" class="btn btn-dark btn-md">Start a list</a>
 	</nav>
@@ -214,8 +214,40 @@
 		text-decoration: none;
 		color: var(--ink2);
 	}
+	/* Phones: logo, Log in and Start a list on one line. The jump links only scroll this page,
+	   which is just as easy by hand on a phone. */
+	@media (max-width: 600px) {
+		.top {
+			flex-wrap: nowrap;
+			gap: 12px;
+			padding-top: 16px;
+			padding-bottom: 16px;
+		}
+		nav {
+			flex-wrap: nowrap;
+			gap: 16px;
+		}
+		nav a:not(.btn) {
+			display: inline-flex;
+			align-items: center;
+			min-height: 44px;
+		}
+		nav a.jump:not(.btn) {
+			display: none;
+		}
+	}
+	@media (max-width: 360px) {
+		.top :global(.logo) {
+			font-size: 0.9em;
+		}
+		nav .btn {
+			padding-inline: 14px;
+		}
+	}
 
 	.hero {
+		/* The sticky note's pop-in grows past the edge for a moment: don't let that scroll the page sideways. */
+		overflow-x: clip;
 		max-width: 1200px;
 		padding-top: 56px;
 		padding-bottom: 96px;
@@ -226,6 +258,7 @@
 	}
 	.hero-copy {
 		flex: 1 1 440px;
+		min-width: 0;
 		display: flex;
 		flex-direction: column;
 		gap: 24px;
@@ -255,6 +288,7 @@
 	}
 	.hero-art {
 		flex: 1 1 440px;
+		min-width: 0;
 		position: relative;
 		padding: 24px 12px 56px;
 	}
@@ -539,8 +573,9 @@
 	@media (max-width: 520px) {
 		.hero-sticky {
 			position: relative;
-			width: 230px;
-			margin: 24px 0 0 auto;
+			/* Leave room for the note's tilt so it doesn't push the page sideways. */
+			width: min(230px, calc(100% - 12px));
+			margin: 24px 6px 0 auto;
 		}
 		.hero-art {
 			padding-bottom: 0;

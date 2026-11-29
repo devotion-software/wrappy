@@ -35,8 +35,11 @@ test.describe('claiming gifts without spoiling the surprise', () => {
 
 		await row(sam.page, 'Teapot').getByRole('button', { name: "I'll get it" }).click();
 		await expect(row(sam.page, 'Teapot').getByText("you're getting this")).toBeVisible();
+		const announcer = sam.page.locator('[data-announcer]');
+		await expect(announcer).toHaveText("You're getting Teapot.");
 		await row(sam.page, 'Teapot').getByRole('button', { name: 'Mark as bought' }).click();
 		await expect(row(sam.page, 'Teapot').getByRole('button', { name: 'Mark as bought' })).toHaveCount(0);
+		await expect(announcer).toHaveText('Marked Teapot as bought.');
 
 		// The owner sees nothing about it, even after reloading.
 		await owner.page.reload();

@@ -67,19 +67,20 @@ export function confirmSubmit(message: string | (() => string), opts?: ConfirmOp
 	};
 }
 
-type EnhanceInput = { formData: FormData; cancel: () => void };
+type EnhanceInput = { formData: FormData; cancel: () => void; action: URL };
 
 /**
  * For `use:enhance`: ask first, and only send the form (marked as confirmed) on yes. `then` is the
  * usual enhance callback to run afterwards, if any.
  */
-export function askFirst<R = void>(message: string | (() => string), opts?: ConfirmOptions, then?: () => R) {
-	return async ({ formData, cancel }: EnhanceInput) => {
+export function askFirst<R = void>(message: string | (() => string), opts?: ConfirmOptions, then?: (input: EnhanceInput) => R) {
+	return async (input: EnhanceInput) => {
+		const { formData, cancel } = input;
 		if (!(await ask(typeof message === 'function' ? message() : message, opts))) {
 			cancel();
 			return;
 		}
 		formData.set(CONFIRMED_FIELD, '1');
-		return then?.();
+		return then?.(input);
 	};
 }

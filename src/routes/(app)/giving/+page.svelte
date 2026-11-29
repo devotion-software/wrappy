@@ -3,6 +3,7 @@
 	import type { SubmitFunction } from '$app/forms';
 	import { refreshAll } from '$app/navigation';
 	import { ask } from '#lib/confirm.svelte';
+	import { announce } from '#lib/announce.svelte';
 	import Sheet from '#lib/components/ui/Sheet.svelte';
 	import Avatar from '#lib/components/ui/Avatar.svelte';
 	import Icon from '#lib/components/ui/Icon.svelte';
@@ -34,7 +35,7 @@
 	/** Post to the list's own action, and show its error here (SvelteKit only fills `form` for this page's actions). */
 	const listAction =
 		(x: GivingPresent, confirmText?: string): SubmitFunction =>
-		async ({ cancel }) => {
+		async ({ cancel, action }) => {
 			if (confirmText && !(await ask(confirmText, { yes: "I'm not getting it" }))) return cancel();
 			delete errors[x.id];
 			return async ({ result, update }) => {
@@ -48,6 +49,8 @@
 				}
 				// Stay here (SvelteKit would otherwise go to the list the action belongs to) and refresh.
 				await refreshAll();
+				if (result.type === 'success')
+					announce(/\/bought/.test(action.search) ? `Marked ${x.title} as bought.` : `You're not getting ${x.title} any more.`);
 			};
 		};
 
@@ -125,7 +128,10 @@
 					use:enhance={() =>
 						async ({ result, update }) => {
 							await update({ reset: false });
-							if (result.type === 'success') editingBudget = null;
+							if (result.type === 'success') {
+								editingBudget = null;
+								announce(`Saved the budget for ${first}.`);
+							}
 						}}
 				>
 					<input type="hidden" name="recipientId" value={p.id} />
