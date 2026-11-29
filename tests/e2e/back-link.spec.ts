@@ -23,6 +23,8 @@ test("a friend's list goes back to the page you opened it from", async ({ browse
 
 	// Still true after looking at one of its items.
 	await guest.getByRole('link', { name: 'Wool scarf' }).click();
+	// Wait for the item page, or the click below can land on the list's own back link.
+	await expect(guest).toHaveURL(new RegExp(`/lists/${listId}/items/`));
 	await guest.locator('a.back').click();
 	await expect(guest).toHaveURL(new RegExp(`/lists/${listId}$`));
 	await expect(back).toHaveText('My lists');

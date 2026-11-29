@@ -29,6 +29,7 @@ test.describe('claiming gifts without spoiling the surprise', () => {
 		const sam = await guest(browser, 'Sam Giver');
 
 		await sam.page.goto(owner.link);
+		await waitForApp(sam.page);
 		await expect(sam.page).toHaveURL(new RegExp(`/lists/${owner.id}$`));
 		await expect(sam.page.getByText("Olive can't see what you reserve or buy.")).toBeVisible();
 
@@ -49,6 +50,7 @@ test.describe('claiming gifts without spoiling the surprise', () => {
 		// Another guest who came through the same link sees it's taken, and by whom.
 		const priya = await guest(browser, 'Priya Friend');
 		await priya.page.goto(owner.link);
+		await waitForApp(priya.page);
 		await expect(row(priya.page, 'Teapot').getByText('bought by Sam Giver')).toBeVisible();
 		await expect(row(priya.page, 'Teapot').getByRole('button', { name: "I'll get it" })).toHaveCount(0);
 		await expect(row(priya.page, 'Slippers').getByRole('button', { name: "I'll get it" })).toBeVisible();
@@ -60,6 +62,7 @@ test.describe('claiming gifts without spoiling the surprise', () => {
 		const owner = await listWithLink(browser, ['Kite']);
 		const sam = await guest(browser, 'Sam Undo');
 		await sam.page.goto(owner.link);
+		await waitForApp(sam.page);
 		await row(sam.page, 'Kite').getByRole('button', { name: "I'll get it" }).click();
 		await expect(row(sam.page, 'Kite').getByText("you're getting this")).toBeVisible();
 		await row(sam.page, 'Kite').getByRole('button', { name: 'Undo' }).click();
@@ -72,6 +75,7 @@ test.describe('claiming gifts without spoiling the surprise', () => {
 		const owner = await listWithLink(browser, ['Mug']);
 		const sam = await guest(browser, 'Sam Locked');
 		await sam.page.goto(owner.link);
+		await waitForApp(sam.page);
 		await expect(sam.page.getByText('Mug')).toBeVisible();
 
 		await owner.page.getByRole('button', { name: 'Make a new link' }).click();
@@ -108,17 +112,22 @@ test.describe('claiming gifts without spoiling the surprise', () => {
 		await expect(row(owner.page, 'Candles').getByText('wants 2')).toBeVisible();
 
 		const people = [await guest(browser, 'Sam Giver'), await guest(browser, 'Priya Giver'), await guest(browser, 'Tom Late')];
-		for (const p of people) await p.page.goto(owner.link);
+		for (const p of people) {
+			await p.page.goto(owner.link);
+			await waitForApp(p.page);
+		}
 		const [sam, priya, tom] = people;
 		await row(sam.page, 'Candles').getByRole('button', { name: "I'll get it" }).click();
 		await expect(row(sam.page, 'Candles').getByText("you're getting this")).toBeVisible();
 
 		await priya.page.reload();
+		await waitForApp(priya.page);
 		await expect(row(priya.page, 'Candles').getByText('1 of 2 taken')).toBeVisible();
 		await row(priya.page, 'Candles').getByRole('button', { name: "I'll get it" }).click();
 		await expect(row(priya.page, 'Candles').getByText("you're getting this")).toBeVisible();
 
 		await tom.page.reload();
+		await waitForApp(tom.page);
 		await expect(row(tom.page, 'Candles').getByText('2 of 2 taken')).toBeVisible();
 		await expect(row(tom.page, 'Candles').getByRole('button', { name: "I'll get it" })).toHaveCount(0);
 
@@ -140,9 +149,13 @@ test.describe('claiming gifts without spoiling the surprise', () => {
 		await expect(owner.page.getByText('Saved.')).toBeVisible();
 
 		const [sam, priya, tom] = [await guest(browser, 'Sam Giver'), await guest(browser, 'Priya Giver'), await guest(browser, 'Tom Late')];
-		for (const p of [sam, priya, tom]) await p.page.goto(owner.link);
+		for (const p of [sam, priya, tom]) {
+			await p.page.goto(owner.link);
+			await waitForApp(p.page);
+		}
 		const chip = async (p: { page: import('@playwright/test').Page }, amount: string) => {
 			await p.page.reload();
+			await waitForApp(p.page);
 			await row(p.page, 'Bike').getByLabel(/How much will you chip in/).fill(amount);
 			await row(p.page, 'Bike').getByRole('button', { name: 'Chip in' }).click();
 		};
@@ -155,6 +168,7 @@ test.describe('claiming gifts without spoiling the surprise', () => {
 		await expect(row(priya.page, 'Bike').getByText('Sam Giver £30')).toBeVisible();
 
 		await tom.page.reload();
+		await waitForApp(tom.page);
 		await expect(row(tom.page, 'Bike').getByText('all chipped in')).toBeVisible();
 		await expect(row(tom.page, 'Bike').getByRole('button', { name: 'Chip in' })).toHaveCount(0);
 

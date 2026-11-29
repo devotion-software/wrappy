@@ -113,6 +113,7 @@ test.describe('wish lists', () => {
 		const anon = await browser.newContext();
 		const guest = await anon.newPage();
 		await guest.goto(link);
+		await waitForApp(guest);
 		await expect(guest).toHaveURL(new RegExp(`/lists/${id}$`));
 		await waitForApp(guest);
 		await guest.getByRole('button', { name: "I'll get it" }).click();

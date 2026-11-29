@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { addWishViaUi, createListViaUi, signInViaApi } from './helpers';
+import { addWishViaUi, createListViaUi, signInViaApi, waitForApp } from './helpers';
 
 /** Set SHOTS=<dir> to save screenshots of each step for a visual check. */
 const shot = async (page: Page, name: string) => {
@@ -37,6 +37,7 @@ test.describe('occasions and presents off the list', () => {
 
 		// The guest says the scarf is for Christmas, and notes gloves they bought that aren't on the list.
 		await guest.goto(`/lists/${listId}`);
+		await waitForApp(guest);
 		await guest.getByLabel('Which occasion is it for?').first().selectOption({ label: 'for Christmas' });
 		await guest.getByRole('button', { name: "I'll get it" }).click();
 		await expect(guest.getByText("you're getting this")).toBeVisible();
@@ -61,6 +62,8 @@ test.describe('occasions and presents off the list', () => {
 
 		// The owner sees neither.
 		await owner.reload();
+		// "Opened them" only asks first once the page's scripts have loaded.
+		await waitForApp(owner);
 		await expect(owner.getByText('Matching gloves')).toHaveCount(0);
 		await expect(owner.getByText(/bath bombs/)).toHaveCount(0);
 		await expect(owner.getByText(/bought by/)).toHaveCount(0);

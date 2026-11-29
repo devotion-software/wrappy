@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { createListViaUi, signInViaApi } from './helpers';
+import { createListViaUi, signInViaApi, waitForApp } from './helpers';
 
 test('make a group, join it by link, and share a list with everyone in it', async ({ browser }) => {
 	const megCtx = await browser.newContext();
@@ -10,12 +10,14 @@ test('make a group, join it by link, and share a list with everyone in it', asyn
 	const sam = await samCtx.newPage();
 
 	await meg.goto('/friends');
+	await waitForApp(meg);
 	await meg.getByLabel('New group').fill('Family');
 	await meg.getByRole('button', { name: 'Create group' }).click();
 	await expect(meg).toHaveURL(/\/groups\//);
 	const link = await meg.getByLabel('Join link').inputValue();
 
 	await sam.goto(link);
+	await waitForApp(sam);
 	await expect(sam.getByText('Meg Owner invited you to')).toBeVisible();
 	await sam.getByRole('button', { name: 'Join the group' }).click();
 	await expect(sam).toHaveURL(/\/groups\//);
