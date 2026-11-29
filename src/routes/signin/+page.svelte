@@ -11,7 +11,7 @@
 		// Work out where to go first: refreshing this page's data now would redirect (we're signed
 		// in) and swap `data` for the destination's, which has no `next`.
 		const next = data.next;
-		await goto(user.name ? next : `/welcome?next=${encodeURIComponent(next)}`, { invalidateAll: true });
+		await goto(user.name ? next : `/welcome?next=${encodeURIComponent(next)}`, { refreshAll: true });
 	}
 </script>
 

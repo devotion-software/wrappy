@@ -23,9 +23,9 @@ describe('root layout', () => {
 		const u = await createUser({ username: `r${uniq()}`, theme: 'dark' });
 		expect(await L(rootLayout, { user: u })).toEqual({
 			kind: 'ok',
-			data: { user: { id: u.id, name: u.name, email: u.email, theme: 'dark', username: u.username, currency: 'GBP' } }
+			data: { user: { id: u.id, name: u.name, email: u.email, theme: 'dark', username: u.username, currency: 'GBP' }, activity: 0 }
 		});
-		expect(await L(rootLayout, {})).toEqual({ kind: 'ok', data: { user: null } });
+		expect(await L(rootLayout, {})).toEqual({ kind: 'ok', data: { user: null, activity: 0 } });
 	});
 
 	it('defaults a missing theme to system', async () => {

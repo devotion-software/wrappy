@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { CURRENCIES, formatDate, formatPrice, plural, tiltFor, toCurrency } from './format';
+import { CURRENCIES, formatDate, formatPrice, plural, tiltFor, timeAgo, toCurrency } from './format';
 
 describe('formatPrice', () => {
 	it('drops pence for whole amounts and keeps two decimals otherwise', () => {
@@ -107,5 +107,19 @@ describe('CURRENCIES', () => {
 
 	it('are all formattable by Intl', () => {
 		for (const c of CURRENCIES) expect(formatPrice('1.5', c)).not.toMatch(/1\.50 [A-Z]{3}$/);
+	});
+});
+
+describe('timeAgo', () => {
+	const now = new Date('2026-11-29T12:00:00Z');
+	const ago = (ms: number) => timeAgo(new Date(now.getTime() - ms), now);
+	it('says how long ago, in words', () => {
+		expect(ago(20_000)).toBe('just now');
+		expect(ago(60_000)).toBe('1 minute ago');
+		expect(ago(45 * 60_000)).toBe('45 minutes ago');
+		expect(ago(3 * 3_600_000)).toBe('3 hours ago');
+		expect(ago(30 * 3_600_000)).toBe('yesterday');
+		expect(ago(4 * 86_400_000)).toBe('4 days ago');
+		expect(ago(10 * 86_400_000)).toMatch(/^19 Nov/);
 	});
 });

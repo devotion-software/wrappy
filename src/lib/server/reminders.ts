@@ -32,6 +32,7 @@ import { isFull } from './claimView';
 import { sendBuyingReminderEmail, sendListReminderEmail, sendSantaReminderEmail } from './email';
 import { unsubscribeToken, type ReminderKind } from './emailPrefs';
 import { formatDate, formatPrice } from '#lib/format';
+import { reportError } from './errors';
 
 const DAY = 24 * 60 * 60 * 1000;
 /** List reminders go out when the date is this many days away or fewer (each once). */
@@ -96,7 +97,7 @@ export async function sendOnce(kind: ReminderKind, subjectKey: string, userId: s
 		await send();
 		return true;
 	} catch (e) {
-		console.error(`[reminders] ${kind} email to ${userId} failed`, e);
+		await reportError(e, { source: 'reminders', userId, extra: { kind, step: 'send email' } });
 		await db
 			.delete(reminderSent)
 			.where(and(eq(reminderSent.kind, kind), eq(reminderSent.subjectKey, subjectKey), eq(reminderSent.userId, userId)));
@@ -299,20 +300,29 @@ export function startReminders(baseUrl: string, everyMinutes = 60): void {
 			const [[{ got }]] = (await conn.query('SELECT GET_LOCK(?, 0) AS got', [LOCK])) as unknown as [[{ got: number }]];
 			if (got !== 1) return;
 			try {
-				const counts = await runReminders(baseUrl);
-				const total = counts.list + counts.buying + counts.santa;
-				if (total) console.log(`[reminders] sent ${JSON.stringify(counts)}`);
+				try {
+					const counts = await runReminders(baseUrl);
+					const total = counts.list + counts.buying + counts.santa;
+					if (total) console.log(`[reminders] sent ${JSON.stringify(counts)}`);
+				} catch (e) {
+					await reportError(e, { source: 'reminders' });
+				}
 				// Price-drop checks share the timer and the lock. Imported here to avoid an import cycle.
 				if (process.env.PRICE_ALERTS !== 'off') {
 					const { runPriceChecks } = await import('./priceWatch');
-					const prices = await runPriceChecks(baseUrl);
-					if (prices.drops) console.log(`[prices] ${JSON.stringify(prices)}`);
+					// Its own catch, so a reminder failure doesn't stop price checks or the other way round.
+					try {
+						const prices = await runPriceChecks(baseUrl);
+						if (prices.drops) console.log(`[prices] ${JSON.stringify(prices)}`);
+					} catch (e) {
+						await reportError(e, { source: 'prices' });
+					}
 				}
 			} finally {
 				await conn.query('SELECT RELEASE_LOCK(?)', [LOCK]);
 			}
 		} catch (e) {
-			console.error('[reminders] run failed', e);
+			await reportError(e, { source: 'reminders', extra: { step: 'lock' } });
 		} finally {
 			conn.release();
 		}

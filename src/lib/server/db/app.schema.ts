@@ -271,6 +271,14 @@ export const listExtra = mysqlTable(
  * "About me": what someone tells people choosing presents for them. Shown to anyone who can see
  * one of their lists. The birthday is day and month only ('MM-DD'), so it never gives away an age.
  */
+/** When someone last looked at What's new; anything after this shows as new. */
+export const activitySeen = mysqlTable('activity_seen', {
+	userId: userRef('user_id')
+		.primaryKey()
+		.references(() => user.id, { onDelete: 'cascade' }),
+	seenAt: timestamp('seen_at', { fsp: 3 }).notNull()
+});
+
 export const profileAbout = mysqlTable('profile_about', {
 	userId: userRef('user_id')
 		.primaryKey()

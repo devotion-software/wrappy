@@ -30,6 +30,19 @@ export function formatDate(iso: string | null | undefined): string | null {
 	});
 }
 
+/** "just now", "5 minutes ago", "3 hours ago", "yesterday", "4 days ago", then a date. */
+export function timeAgo(at: Date, now = new Date()): string {
+	const mins = Math.floor((now.getTime() - at.getTime()) / 60_000);
+	if (mins < 1) return 'just now';
+	if (mins < 60) return `${plural(mins, 'minute')} ago`;
+	const hours = Math.floor(mins / 60);
+	if (hours < 24) return `${plural(hours, 'hour')} ago`;
+	const days = Math.floor(hours / 24);
+	if (days === 1) return 'yesterday';
+	if (days < 7) return `${days} days ago`;
+	return formatDate(at.toISOString()) ?? '';
+}
+
 export function plural(n: number, one: string, many = `${one}s`): string {
 	return `${n} ${n === 1 ? one : many}`;
 }

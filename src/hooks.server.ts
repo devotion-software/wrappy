@@ -1,8 +1,9 @@
 import { auth } from '#lib/auth';
 import { usingR2 } from '#lib/server/storage';
 import { startReminders } from '#lib/server/reminders';
+import { reportError } from '#lib/server/errors';
 import { redirect } from '@sveltejs/kit';
-import type { Handle, ServerInit } from '@sveltejs/kit/hooks';
+import type { Handle, HandleServerError, ServerInit } from '@sveltejs/kit/hooks';
 import { building, dev } from '$app/env';
 
 /**
@@ -72,4 +73,19 @@ const SECURITY_HEADERS: Record<string, string> = {
 	'permissions-policy': 'camera=(), microphone=(), geolocation=()',
 	// Ignored by browsers over plain http (local dev).
 	'strict-transport-security': 'max-age=31536000; includeSubDomains'
+};
+
+/**
+ * Errors thrown by our code or something it calls (not `error(404, …)` and the like, or SvelteKit's
+ * own 404s, which aren't bugs). Reported with the route pattern, never the URL: secret-link
+ * tokens are part of some paths. Visitors still see the usual error page.
+ */
+export const handleError: HandleServerError = async ({ kind, error, event }) => {
+	if (kind !== 'unknown') return;
+	await reportError(error, {
+		source: 'request',
+		route: event.route.id,
+		method: event.request.method,
+		userId: event.locals.user?.id ?? null
+	});
 };

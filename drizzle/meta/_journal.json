@@ -141,6 +141,13 @@
       "when": 1795979583386,
       "tag": "0019_profile_about",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "5",
+      "when": 1795988589539,
+      "tag": "0020_activity_seen",
+      "breakpoints": true
     }
   ]
 }

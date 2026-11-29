@@ -58,6 +58,15 @@ sessions, OTPs, passkey challenges and rate limits all live in MariaDB, and imag
 migrations on start; a database lock makes them take turns. Point health checks at `/healthz`,
 and size `DB_POOL_SIZE` so instances × pool stays under MariaDB's `max_connections`.
 
+### Error reporting
+
+Errors always go to the container's logs. To have them sent to Sentry too, create a project there
+(the free plan is plenty), copy its DSN and set `SENTRY_DSN` in Coolify. That covers unexpected
+server errors (`handleError` in `src/hooks.server.ts`) and failures in the hourly reminder and
+price-check runs (`src/lib/server/errors.ts`). Events carry the route pattern and user id, never the
+URL, an email address or a name. The same error is sent at most once a minute per instance. If Coolify
+sets `SOURCE_COMMIT`, it is used as the release.
+
 ### Reminder emails
 
 Every instance runs `src/lib/server/reminders.ts` hourly (a MariaDB lock lets one do the work, and

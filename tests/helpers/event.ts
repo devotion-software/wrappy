@@ -73,6 +73,7 @@ export function fakeEvent(init: FakeEventInit = {}) {
 		route: { id: init.routeId ?? null },
 		setHeaders: (h: Record<string, string>) => Object.assign(headersSet, h),
 		getClientAddress: () => '127.0.0.1',
+		depends: () => {},
 		fetch,
 		platform: undefined,
 		isDataRequest: false,

@@ -6,8 +6,12 @@
 
 	interface Props {
 		user: { name: string; email: string; theme: string; username?: string | null } | null;
+		/** What's new since they last looked. */
+		activity?: number;
 	}
-	let { user }: Props = $props();
+	let { user, activity = 0 }: Props = $props();
+	// Looking at the page is seeing it: no badge there, even before the count refreshes.
+	const unread = $derived(page.url.pathname === '/activity' ? 0 : activity);
 
 	const nav = [
 		{ href: '/lists', label: 'My lists', match: ['/lists', '/items'] },
@@ -30,7 +34,16 @@
 				</nav>
 			</div>
 			<div class="right">
-				<a href="/lists/new" class="btn btn-primary btn-md new"><Icon name="plus" strokeWidth={2.2} />New list</a>
+				<a
+					href="/activity"
+					class="bell"
+					aria-current={page.url.pathname === '/activity' ? 'page' : undefined}
+					aria-label={unread ? `What's new (${unread} new)` : "What's new"}
+				>
+					<Icon name="bell" size={20} />
+					{#if unread}<span class="count" aria-hidden="true">{unread > 9 ? '9+' : unread}</span>{/if}
+				</a>
+				<a href="/lists/new" class="btn btn-primary btn-md new"><Icon name="plus" strokeWidth={2.2} /><span class="new-text">New list</span></a>
 				<AccountMenu {user} />
 			</div>
 		{:else}
@@ -96,6 +109,38 @@
 		padding: 0 18px;
 		gap: 6px;
 	}
+	.bell {
+		position: relative;
+		display: grid;
+		place-items: center;
+		width: 44px;
+		height: 44px;
+		border-radius: 50%;
+		color: var(--ink2);
+		transition:
+			background-color 0.2s,
+			color 0.2s;
+	}
+	.bell:hover,
+	.bell[aria-current='page'] {
+		color: var(--ink);
+		background: var(--desk);
+	}
+	.count {
+		position: absolute;
+		top: 4px;
+		right: 2px;
+		min-width: 18px;
+		height: 18px;
+		padding: 0 5px;
+		border-radius: 999px;
+		background: var(--gold);
+		color: var(--on-gold);
+		font-size: 11px;
+		font-weight: 700;
+		line-height: 18px;
+		text-align: center;
+	}
 	/* Phones: logo + actions on the first row, nav on its own row below. */
 	@media (max-width: 640px) {
 		.left {
@@ -114,6 +159,32 @@
 		}
 		.new {
 			padding: 0 14px;
+		}
+		.right {
+			gap: 6px;
+		}
+	}
+	/* Small phones: the plus alone, so the bell fits beside it. */
+	@media (max-width: 400px) {
+		.new {
+			width: 44px;
+			padding: 0;
+			justify-content: center;
+		}
+		.new-text {
+			position: absolute;
+			width: 1px;
+			height: 1px;
+			overflow: hidden;
+			clip-path: inset(50%);
+			white-space: nowrap;
+		}
+		nav {
+			font-size: 14px;
+			gap: 0;
+		}
+		nav a {
+			padding: 10px 7px;
 		}
 	}
 </style>

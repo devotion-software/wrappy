@@ -4,7 +4,7 @@
 </script>
 
 <div class="app">
-	<AppHeader user={data.user} />
+	<AppHeader user={data.user} activity={data.activity} />
 	{@render children()}
 </div>
 
