@@ -34,6 +34,14 @@ bun run test:e2e     # browser tests (Playwright); first time: bunx playwright i
 - **Browser** tests (`tests/e2e/`) start a dev server on :5183 against the test database and read
   sign-in codes from Mailpit.
 
+### CI
+
+GitHub Actions (`.github/workflows/ci.yml`) runs on every push to `main` and every pull request:
+type check + production build, unit + database tests, and browser tests, each against MariaDB
+(and Mailpit for the browser tests) set up as in `docker-compose.yml` with `.env.example`.
+Traces from failed browser tests are kept as a `playwright-traces` artifact for a week.
+Coolify deploys `main` on push without waiting for CI, so fix a red run straight away.
+
 ## Database
 
 Edit `src/lib/server/db/app.schema.ts`, then `bun run db:generate` and `bun run db:migrate`.
