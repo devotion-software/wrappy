@@ -39,7 +39,9 @@ test('delete an item and a list, confirming on the page', async ({ browser }) =>
 	await expect(page.getByText('Kite', { exact: true })).toBeVisible();
 	await expect(page.getByText('Wool scarf')).toHaveCount(0);
 
-	// Escape cancels too; then delete the list.
+	// Escape cancels too; then delete the list. (Deleting the item loaded this page afresh, and
+	// "Edit list" only opens once its scripts have loaded.)
+	await waitForApp(page);
 	await page.getByRole('button', { name: 'Edit list' }).click();
 	await page.getByRole('button', { name: 'Delete this list' }).click();
 	await expect(box).toContainText('Delete "Birthday"?');
