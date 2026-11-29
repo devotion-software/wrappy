@@ -42,16 +42,27 @@ test.describe('occasions and presents off the list', () => {
 		await expect(guest.getByText("you're getting this")).toBeVisible();
 		await guest.getByRole('button', { name: 'Mark as bought' }).click();
 		await expect(guest.getByText('bought by you')).toBeVisible();
-		await guest.getByLabel(/Something you got .* that isn't on the list/).fill('Matching gloves');
+		const extraInput = guest.getByLabel(/or something you got that isn't on the list/);
+		await extraInput.fill('Matching gloves');
 		await guest.locator('#extra-occ').selectOption({ label: 'for Birthday' });
-		await guest.getByRole('button', { name: 'Add', exact: true }).click();
+		await guest.getByRole('button', { name: 'I got this' }).click();
 		await expect(guest.getByText('Matching gloves')).toBeVisible();
-		await expect(guest.getByText('from you · for Birthday')).toBeVisible();
+		await expect(guest.getByText('bought by you')).toHaveCount(2);
+		// An idea: anyone can get it, and the person who added it can rename it.
+		await extraInput.fill('Bath bombs');
+		await guest.getByRole('button', { name: 'Add idea' }).click();
+		await expect(guest.getByText('idea from you')).toBeVisible();
+		await guest.getByRole('button', { name: 'Edit Bath bombs' }).click();
+		await guest.getByLabel('What it is').fill('Lavender bath bombs');
+		await guest.getByRole('button', { name: 'Save' }).click();
+		await expect(guest.getByText('Lavender bath bombs')).toBeVisible();
+		await expect(guest.getByRole('button', { name: "I'll get it" })).toHaveCount(1);
 		await shot(guest, '2-guest-view');
 
 		// The owner sees neither.
 		await owner.reload();
 		await expect(owner.getByText('Matching gloves')).toHaveCount(0);
+		await expect(owner.getByText(/bath bombs/)).toHaveCount(0);
 		await expect(owner.getByText(/bought by/)).toHaveCount(0);
 
 		// Opening the birthday shows the gloves in Presents received, but not the Christmas scarf.

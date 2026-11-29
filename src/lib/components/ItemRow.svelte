@@ -1,8 +1,7 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
-	import Checkbox from '#lib/components/ui/Checkbox.svelte';
 	import Icon from '#lib/components/ui/Icon.svelte';
-	import { formatPrice, plural, tiltFor } from '#lib/format';
+	import { formatPrice, plural } from '#lib/format';
 	import type { ListItemView } from '#lib/server/lists';
 	import { writeIn, reducedMotion } from '#lib/motion';
 
@@ -60,8 +59,6 @@
 			: ''
 	);
 	let amount = $state('');
-	/** The box is ticked once it's taken: by you, or (for the owner) by someone they've revealed. */
-	const ticked = $derived(!!mine || claims.full || (mode === 'owner' && others.length > 0 && (single || !!group)));
 	const struck = $derived(!mine && (claims.full || (mode === 'owner' && single && others.length > 0)));
 	const price = $derived(formatPrice(item.price, item.currency));
 	const wanted = $derived(
@@ -103,17 +100,6 @@
 
 <div class="row" class:has-handle={!!dragHandle}>
 	{#if dragHandle}{@render dragHandle()}{/if}
-	<!-- On your own list the box only means "someone's claimed this", so leave it out until then. -->
-	<span class="check" class:unclaimed={mode === 'owner' && !others.length}>
-		<Checkbox checked={ticked} tilt={tiltFor(item.id)} />
-		{#key burst}
-			{#if burst}
-				<span class="burst" aria-hidden="true">
-					{#each sparks as deg (deg)}<i style="--a: {deg}deg"></i>{/each}
-				</span>
-			{/if}
-		{/key}
-	</span>
 	{#if item.cover}
 		<a href={detailHref} class="thumb" tabindex="-1" aria-hidden="true">
 			<img src={item.cover} alt="" loading="lazy" />
@@ -122,6 +108,13 @@
 	{/if}
 	<div class="body">
 		<div class="name-line">
+			{#key burst}
+				{#if burst}
+					<span class="burst" aria-hidden="true">
+						{#each sparks as deg (deg)}<i style="--a: {deg}deg"></i>{/each}
+					</span>
+				{/if}
+			{/key}
 			<a href={detailHref} class="write name" class:struck>{item.title}</a>
 			{#if item.mostWanted}<Icon name="star" label="Most wanted" />{/if}
 		</div>
@@ -310,6 +303,7 @@
 		}
 	}
 	.name-line {
+		position: relative;
 		display: flex;
 		align-items: center;
 		gap: 8px;
@@ -343,18 +337,10 @@
 	.name.struck:hover {
 		text-decoration: none;
 	}
-	.check {
-		position: relative;
-		display: inline-flex;
-		flex: none;
-	}
-	.check.unclaimed {
-		display: none;
-	}
-	/* Eight gold sparks fly out from the checkbox, then fade. */
+	/* Eight gold sparks fly out from the start of the name, then fade. */
 	.burst {
 		position: absolute;
-		inset: 50% auto auto 50%;
+		inset: 50% auto auto 0;
 		pointer-events: none;
 	}
 	.burst i {

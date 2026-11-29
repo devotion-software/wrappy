@@ -42,7 +42,7 @@ export const load: PageServerLoad = async ({ params, locals, cookies, url }) => 
 		? new Map<string, string>()
 		: await occasionNames([
 				...items.flatMap((i) => [i.claims.mine?.occasionId, ...i.claims.others.map((o) => o.occasionId)]),
-				...extras.map((e) => e.occasionId)
+				...extras.map((e) => e.claim?.occasionId)
 			]);
 
 	const base = {

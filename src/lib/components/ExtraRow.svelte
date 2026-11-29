@@ -1,0 +1,220 @@
+<script lang="ts">
+	import { enhance } from '$app/forms';
+	import { tick } from 'svelte';
+	import Icon from '#lib/components/ui/Icon.svelte';
+	import { ask } from '#lib/confirm.svelte';
+	import { writeIn } from '#lib/motion';
+	import type { ExtraView } from '#lib/server/extras';
+
+	/** One thing a guest added that isn't on the list: an idea anyone can get, or a present someone's got. */
+	interface Props {
+		x: ExtraView;
+		/** The list's occasions still to be opened. */
+		occasions: { id: string; name: string }[];
+		defaultOccasion: string | null;
+		occasionNames: Record<string, string>;
+		error?: string | null;
+	}
+	let { x, occasions, defaultOccasion, occasionNames, error = null }: Props = $props();
+
+	const claim = $derived(x.claim);
+	/** Only ask when there's a choice; with one left the server picks it. */
+	const askOccasion = $derived(occasions.length > 1);
+	const canMove = $derived(askOccasion && !!claim?.mine && !claim.locked);
+	const forName = (id: string | null | undefined) => (id && occasionNames[id] ? `for ${occasionNames[id]}` : '');
+	// Something you added as already got needs no "idea from you": the note says you bought it.
+	const from = $derived(x.mine && claim?.mine ? '' : x.mine ? 'idea from you' : x.byName ? `idea from ${x.byName}` : 'idea');
+	const note = $derived.by(() => {
+		if (!claim) return '';
+		if (claim.mine) return claim.status === 'bought' ? 'bought by you' : "you're getting this";
+		const who = claim.byName;
+		const said = claim.status === 'bought' ? (who ? `bought by ${who}` : 'bought') : who ? `${who} is getting this` : 'reserved';
+		return [said, forName(claim.occasionId)].filter(Boolean).join(' ');
+	});
+
+	let editing = $state(false);
+	let titleInput = $state<HTMLInputElement>();
+	async function startEdit() {
+		editing = true;
+		await tick();
+		titleInput?.select();
+	}
+
+	let pending = $state(false);
+	const submit = () => {
+		pending = true;
+		return async ({ result, update }: { result: { type: string }; update: (o?: { reset?: boolean }) => Promise<void> }) => {
+			await update({ reset: false });
+			pending = false;
+			if (result.type === 'success') editing = false;
+		};
+	};
+	const confirmRemove = async ({ cancel }: { cancel: () => void }) => {
+		const msg = claim?.mine
+			? `Remove ${x.title}? Other guests won't see that you got it any more.`
+			: `Remove ${x.title}? Other guests won't see the idea any more.`;
+		if (!(await ask(msg, { yes: 'Remove' }))) {
+			cancel();
+			return;
+		}
+		return submit();
+	};
+</script>
+
+<div class="extra">
+	{#if editing}
+		<form method="POST" action="?/editExtra" class="edit" use:enhance={submit}>
+			<input type="hidden" name="extraId" value={x.id} />
+			<label for="extra-edit-{x.id}" class="sr-only">What it is</label>
+			<input
+				id="extra-edit-{x.id}"
+				bind:this={titleInput}
+				name="title"
+				class="line-input title-input"
+				maxlength="200"
+				autocomplete="off"
+				value={x.title}
+				required
+				onkeydown={(e) => e.key === 'Escape' && (editing = false)}
+			/>
+			{#if canMove && claim}
+				<label for="extra-edit-occ-{x.id}" class="sr-only">Which occasion is it for?</label>
+				<select id="extra-edit-occ-{x.id}" name="occasionId" class="line-input occ">
+					{#if !occasions.some((o) => o.id === claim.occasionId)}<option value="" selected disabled>which occasion?</option>{/if}
+					{#each occasions as o (o.id)}<option value={o.id} selected={o.id === claim.occasionId}>for {o.name}</option>{/each}
+				</select>
+			{/if}
+			<button class="btn btn-dark" disabled={pending}>Save</button>
+			<button type="button" class="btn btn-text" onclick={() => (editing = false)}>Cancel</button>
+		</form>
+	{:else}
+		<div class="body">
+			<span class="write title" class:struck={!!claim && !claim.mine}>{x.title}</span>
+			{#if from}<span class="meta">{from}</span>{/if}
+		</div>
+		<div class="actions">
+			{#if !claim}
+				<form method="POST" action="?/claimExtra" class="pick" use:enhance={submit}>
+					<input type="hidden" name="extraId" value={x.id} />
+					{#if askOccasion}
+						<label for="extra-occ-{x.id}" class="sr-only">Which occasion is it for?</label>
+						<select id="extra-occ-{x.id}" name="occasionId" class="line-input occ">
+							{#each occasions as o (o.id)}<option value={o.id} selected={o.id === defaultOccasion}>for {o.name}</option>{/each}
+						</select>
+					{/if}
+					<button class="btn btn-outline" disabled={pending}>I'll get it</button>
+				</form>
+			{:else}
+				<span class="note" in:writeIn>{note}</span>
+				{#if claim.mine}
+					{#if canMove}
+						<form method="POST" action="?/setExtraOccasion" use:enhance={submit}>
+							<input type="hidden" name="extraId" value={x.id} />
+							<label for="extra-mine-occ-{x.id}" class="sr-only">Which occasion is it for?</label>
+							<select
+								id="extra-mine-occ-{x.id}"
+								name="occasionId"
+								class="line-input occ"
+								disabled={pending}
+								onchange={(e) => (e.currentTarget as HTMLSelectElement).form?.requestSubmit()}
+							>
+								{#if !occasions.some((o) => o.id === claim.occasionId)}<option value="" selected disabled>which occasion?</option>{/if}
+								{#each occasions as o (o.id)}<option value={o.id} selected={o.id === claim.occasionId}>for {o.name}</option>{/each}
+							</select>
+						</form>
+					{:else if forName(claim.occasionId)}
+						<span class="note">{forName(claim.occasionId)}</span>
+					{/if}
+					{#if claim.status === 'buying'}
+						<form method="POST" action="?/boughtExtra" use:enhance={submit}>
+							<input type="hidden" name="extraId" value={x.id} />
+							<button class="btn btn-primary" disabled={pending}>Mark as bought</button>
+						</form>
+					{/if}
+					{#if !claim.locked}
+						<form method="POST" action="?/unclaimExtra" use:enhance={submit}>
+							<input type="hidden" name="extraId" value={x.id} />
+							<button class="btn btn-text" disabled={pending}>Undo</button>
+						</form>
+					{/if}
+				{/if}
+			{/if}
+			{#if x.mine && x.editable}
+				<button type="button" class="btn btn-icon" aria-label="Edit {x.title}" onclick={startEdit}><Icon name="edit" size={16} /></button>
+				<form method="POST" action="?/removeExtra" use:enhance={confirmRemove}>
+					<input type="hidden" name="extraId" value={x.id} />
+					<button class="btn btn-icon" aria-label="Remove {x.title}" disabled={pending}><Icon name="trash" size={16} /></button>
+				</form>
+			{/if}
+		</div>
+	{/if}
+	{#if error}<p class="field-error full" role="alert">{error}</p>{/if}
+</div>
+
+<style>
+	.extra {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 6px 14px;
+		padding: 10px 0;
+		border-bottom: 1px solid var(--rule);
+	}
+	.body {
+		flex: 1 1 180px;
+		min-width: 0;
+		display: flex;
+		flex-direction: column;
+	}
+	.title {
+		font-size: 22px;
+		overflow-wrap: anywhere;
+	}
+	.title.struck {
+		color: var(--faint);
+		text-decoration: line-through;
+		text-decoration-color: var(--gold);
+		text-decoration-thickness: 2px;
+	}
+	.actions {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		flex-wrap: wrap;
+	}
+	.actions form {
+		display: contents;
+	}
+	.actions form.pick {
+		display: flex;
+		flex-wrap: nowrap;
+		align-items: center;
+		gap: 8px;
+		min-width: 0;
+	}
+	.edit {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 10px;
+		flex: 1 1 100%;
+	}
+	.title-input {
+		flex: 1 1 200px;
+		min-width: 0;
+		height: 40px;
+		font-size: 19px;
+	}
+	.occ {
+		width: auto;
+		min-width: 0;
+		height: 40px;
+		font-family: var(--font-ui);
+		font-size: 15px;
+		max-width: 170px;
+	}
+	.full {
+		flex-basis: 100%;
+		margin: 0;
+	}
+</style>

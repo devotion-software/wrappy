@@ -239,9 +239,11 @@ export const itemClaim = mysqlTable(
 );
 
 /**
- * Something a guest has bought that isn't on the list ("I got her the matching gloves"), so other
- * guests don't buy it too. Never shown to the owner on the list; revealed in Presents received
- * like a Bought claim (when its occasion is opened, or else when the owner marks "received from").
+ * Something a guest added that isn't on the list, so other guests can see it. Either an idea
+ * anyone can claim ("she'd love the matching gloves"), or something the guest already got, which
+ * is just an idea they claimed as bought when adding it. Never shown to the owner on the list; a
+ * Bought one is revealed in Presents received like a Bought claim (when its occasion is opened,
+ * or else when the owner marks "received from" its claimer).
  */
 export const listExtra = mysqlTable(
 	'list_extra',
@@ -250,11 +252,15 @@ export const listExtra = mysqlTable(
 		listId: id('list_id')
 			.notNull()
 			.references(() => list.id, { onDelete: 'cascade' }),
+		// Who added it. They can rename or remove it while nobody else is getting it.
 		userId: userRef('user_id')
 			.notNull()
 			.references(() => user.id, { onDelete: 'cascade' }),
 		title: varchar('title', { length: 200 }).notNull(),
-		// As item_claim.occasion_id: no FK, so a deleted occasion keeps it hidden.
+		// Who's getting it, if anyone (one claimer, like a normal item), and how far they've got.
+		claimerId: userRef('claimer_id').references(() => user.id, { onDelete: 'set null' }),
+		status: mysqlEnum('status', ['buying', 'bought']),
+		// The claim's occasion. As item_claim.occasion_id: no FK, so a deleted occasion keeps it hidden.
 		occasionId: id('occasion_id'),
 		createdAt: created()
 	},

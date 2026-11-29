@@ -1,16 +1,38 @@
+<script module lang="ts">
+	/**
+	 * Where each list was opened from in this tab (My lists, Friends, a profile…), so its back link
+	 * returns there. Kept across the list's own item pages, which link back to the list.
+	 */
+	const cameFrom = new Map<string, { path: string; href: string }>();
+
+	/** What to call a page we might go back to. */
+	function backLabel(path: string, ownerName: string, ownerUsername: string | null): string | null {
+		if (path === '/lists') return 'My lists';
+		if (path === '/friends') return 'Friends';
+		if (ownerUsername && path === `/u/${ownerUsername}`) return `${ownerName}'s lists`;
+		if (path.startsWith('/u/')) return 'Back to profile';
+		if (path.startsWith('/groups/')) return 'Back to group';
+		if (path.startsWith('/santa')) return 'Back to Secret Santa';
+		if (path.startsWith('/gifts')) return 'Presents received';
+		if (path.startsWith('/items')) return 'My items';
+		return null;
+	}
+</script>
+
 <script lang="ts">
 	import { page } from '$app/state';
 	import { enhance, deserialize } from '$app/forms';
 	import { ask, confirmSubmit } from '#lib/confirm.svelte';
-	import { invalidateAll } from '$app/navigation';
+	import { afterNavigate, invalidateAll } from '$app/navigation';
 	import Sheet from '#lib/components/ui/Sheet.svelte';
 	import Icon from '#lib/components/ui/Icon.svelte';
 	import Checkbox from '#lib/components/ui/Checkbox.svelte';
 	import ItemRow from '#lib/components/ItemRow.svelte';
+	import ExtraRow from '#lib/components/ExtraRow.svelte';
 	import SharePanel from '#lib/components/SharePanel.svelte';
 	import ListSettingsFields from '#lib/components/ListSettingsFields.svelte';
 	import PasteList from '#lib/components/PasteList.svelte';
-	import { CURRENCIES, formatDate, formatPrice, plural, tiltFor } from '#lib/format';
+	import { CURRENCIES, formatDate, formatPrice, plural } from '#lib/format';
 	import { parsePastedList } from '#lib/pasteList';
 	import { flip, slide } from '#lib/motion';
 
@@ -21,6 +43,26 @@
 	const mode = $derived(data.isOwner ? 'owner' : 'guest');
 	const firstName = $derived(data.owner.name.split(' ')[0]);
 	const isSanta = $derived(!!data.list.santaId);
+
+	// Remember the page this list was opened from, unless it was one of this list's own pages.
+	let remembered = $state<{ path: string; href: string } | null>(null);
+	afterNavigate(({ from, to }) => {
+		const id = to?.params?.id;
+		if (!id) return;
+		const path = from?.url?.pathname;
+		if (path && from.url.origin === location.origin && path !== `/lists/${id}` && !path.startsWith(`/lists/${id}/`)) {
+			if (backLabel(path, data.owner.name, data.owner.username)) cameFrom.set(id, { path, href: path + from.url.search });
+			else cameFrom.delete(id);
+		}
+		remembered = cameFrom.get(id) ?? null;
+	});
+	const back = $derived.by(() => {
+		const label = remembered && backLabel(remembered.path, data.owner.name, data.owner.username);
+		if (remembered && label) return { href: remembered.href, label };
+		if (data.isOwner) return isSanta ? { href: `/santa/${data.list.santaId}`, label: 'Back to Secret Santa' } : { href: '/lists', label: 'All lists' };
+		if (data.owner.username) return { href: `/u/${data.owner.username}`, label: `${data.owner.name}'s lists` };
+		return null;
+	});
 
 	// Local order for drag-and-drop; re-synced whenever the server data changes. A writable
 	// $derived (not $state + $effect) so the rows are in the server-rendered page too.
@@ -37,16 +79,6 @@
 		(name: string) =>
 		async ({ cancel }: { cancel: () => void }) => {
 			if (!(await ask(`Opened your ${name} presents? You'll see what was bought for ${name}, and this can't be undone.`, { yes: "Yes, I've opened them" }))) {
-				cancel();
-				return;
-			}
-			return busyEnhance();
-		};
-
-	const confirmRemoveExtra =
-		(title: string) =>
-		async ({ cancel }: { cancel: () => void }) => {
-			if (!(await ask(`Remove ${title}? Other guests won't see that you got it any more.`, { yes: 'Remove' }))) {
 				cancel();
 				return;
 			}
@@ -142,14 +174,8 @@
 <svelte:head><title>{data.list.title} — Wrappy</title></svelte:head>
 
 <main class="container page">
-	{#if data.isOwner}
-		<a href={isSanta ? `/santa/${data.list.santaId}` : '/lists'} class="back"
-			><Icon name="arrow-left" size={16} strokeWidth={2} />{isSanta ? 'Back to Secret Santa' : 'All lists'}</a
-		>
-	{:else if data.owner.username}
-		<a href="/u/{data.owner.username}" class="back"
-			><Icon name="arrow-left" size={16} strokeWidth={2} />{data.owner.name}'s lists</a
-		>
+	{#if back}
+		<a href={back.href} class="back"><Icon name="arrow-left" size={16} strokeWidth={2} />{back.label}</a>
 	{/if}
 
 	<div class="title-row">
@@ -282,42 +308,41 @@
 				<section class="extras" aria-labelledby="extras-title">
 					<h2 id="extras-title" class="label">Not on the list</h2>
 					<p class="copy">
-						Got {firstName} something that isn't here? Add it so nobody else buys the same thing. {firstName} won't see it.
+						Have an idea for {firstName}, or got something that isn't here? Add it so other guests can see. Anyone can get an idea, and {firstName} won't see any of it.
 					</p>
 					{#each data.extras as x (x.id)}
-						<div class="extra" in:slide out:slide>
-							<Checkbox checked tilt={tiltFor(x.id)} />
-							<span class="write extra-title">{x.title}</span>
-							<span class="meta">{x.mine ? 'from you' : x.byName ? `from ${x.byName}` : 'from someone'}{occasionLabel(x.occasionId)}</span>
-							{#if x.mine}
-								<form method="POST" action="?/removeExtra" use:enhance={confirmRemoveExtra(x.title)}>
-									<input type="hidden" name="extraId" value={x.id} />
-									<button class="btn btn-icon" aria-label="Remove {x.title}" disabled={busy}><Icon name="trash" size={16} /></button>
-								</form>
-							{/if}
+						<div in:slide out:slide>
+							<ExtraRow
+								{x}
+								occasions={openOccasions}
+								{defaultOccasion}
+								occasionNames={data.occasionNames}
+								error={form?.extraId === x.id ? form.extraError : null}
+							/>
 						</div>
 					{/each}
 					<form method="POST" action="?/addExtra" class="extra-add" use:enhance={busyEnhance}>
 						<Icon name="plus" size={18} />
-						<label for="extra-title" class="sr-only">Something you got {firstName} that isn't on the list</label>
+						<label for="extra-title" class="sr-only">An idea for {firstName}, or something you got that isn't on the list</label>
 						<input
 							id="extra-title"
 							name="title"
 							class="line-input dashed"
 							maxlength="200"
 							autocomplete="off"
-							placeholder="Something else you got {firstName}…"
+							placeholder="An idea, or something you got {firstName}…"
 							required
 						/>
 						{#if openOccasions.length > 1}
-							<label for="extra-occ" class="sr-only">Which occasion is it for?</label>
+							<label for="extra-occ" class="sr-only">If you got it, which occasion is it for?</label>
 							<select id="extra-occ" name="occasionId" class="line-input select occ">
 								{#each openOccasions as o (o.id)}<option value={o.id} selected={o.id === defaultOccasion}>for {o.name}</option>{/each}
 							</select>
 						{/if}
-						<button class="btn btn-dark" disabled={busy}>Add</button>
+						<button class="btn btn-outline" name="as" value="idea" disabled={busy}>Add idea</button>
+						<button class="btn btn-dark" name="as" value="got" disabled={busy}>I got this</button>
 					</form>
-					{#if form?.extraError}<p class="field-error" role="alert">{form.extraError}</p>{/if}
+					{#if form?.extraError && !form?.extraId}<p class="field-error" role="alert">{form.extraError}</p>{/if}
 				</section>
 			{/if}
 
@@ -557,7 +582,7 @@
 					<h2 class="hand h2">How this works</h2>
 					<p class="copy">
 						Tap <strong>I'll get it</strong> to reserve a gift so nobody else buys it, then mark it as bought. {firstName} never sees
-						what's been reserved.{isSanta ? '' : ` Bought something that isn't on the list? Add it under Not on the list.`}
+						what's been reserved.{isSanta ? '' : ` Got something that isn't on the list, or have an idea? Add it under Not on the list.`}
 					</p>
 					{#if !data.user}
 						<a href="/signin?next=/lists/{data.list.id}" class="btn btn-primary btn-md signin">Log in to reserve gifts</a>
@@ -888,21 +913,6 @@
 	.extras .label {
 		margin: 0;
 	}
-	.extra {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 6px 14px;
-		padding: 10px 0;
-		border-bottom: 1px solid var(--rule);
-	}
-	.extra-title {
-		flex: 1 1 160px;
-		min-width: 0;
-		font-size: 22px;
-		overflow-wrap: anywhere;
-	}
-	.extra form,
 	.occasion form {
 		display: contents;
 	}

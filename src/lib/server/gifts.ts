@@ -1,5 +1,5 @@
 import { error, fail, type RequestEvent } from '@sveltejs/kit';
-import { and, asc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNotNull, sql } from 'drizzle-orm';
 import { db } from './db';
 import {
 	giftAttribution,
@@ -105,10 +105,11 @@ export async function allReceived(
 			.where(eq(receivedGift.ownerId, ownerId))
 			.orderBy(asc(receivedGift.createdAt)),
 		db
-			.select({ id: listExtra.id, title: listExtra.title, userId: listExtra.userId, occasionId: listExtra.occasionId })
+			// Bought ideas only, shown as from whoever got them ("buying" is never revealed).
+			.select({ id: listExtra.id, title: listExtra.title, userId: listExtra.claimerId, occasionId: listExtra.occasionId })
 			.from(listExtra)
 			.innerJoin(list, eq(list.id, listExtra.listId))
-			.where(eq(list.ownerId, ownerId))
+			.where(and(eq(list.ownerId, ownerId), eq(listExtra.status, 'bought'), isNotNull(listExtra.claimerId)))
 			.orderBy(asc(listExtra.createdAt))
 	]);
 
@@ -150,7 +151,7 @@ export async function allReceived(
 		}),
 		noted: noted.map((n) => ({ kind: 'noted', id: n.id, title: n.title, giverId: (n.giverId ?? n.contactId)! })),
 		extras: extras
-			.filter((e) => revealedToOwner(e, revealedSet, opened))
+			.filter((e): e is typeof e & { userId: string } => !!e.userId && revealedToOwner({ userId: e.userId, occasionId: e.occasionId }, revealedSet, opened))
 			.map((e) => ({
 				kind: 'extra',
 				id: e.id,

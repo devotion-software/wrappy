@@ -183,7 +183,13 @@ describe('presents not on the list', () => {
 
 		const forAnn = await loadList(ann, l);
 		expect(forAnn.extras).toEqual([
-			expect.objectContaining({ title: 'Matching gloves', byName: 'Sam', mine: false, occasionId: xmas.id })
+			expect.objectContaining({
+				title: 'Matching gloves',
+				byName: 'Sam',
+				mine: false,
+				editable: false,
+				claim: { status: 'bought', mine: false, byName: 'Sam', occasionId: xmas.id, locked: false }
+			})
 		]);
 		expect((await loadList(sam, l)).extras[0].mine).toBe(true);
 
@@ -236,6 +242,104 @@ describe('presents not on the list', () => {
 		expect((await loadGifts(meg)).extras).toEqual([]);
 		await act('openOccasion', meg, l, { occasionId: bday.id });
 		expect((await loadGifts(meg)).extras.map((e: any) => [e.title, e.occasion])).toEqual([['Gloves', 'Birthday']]);
+	});
+});
+
+describe('ideas not on the list', () => {
+	const extras = (l: { id: string }) => db.select().from(listExtra).where(eq(listExtra.listId, l.id));
+
+	it('anyone but the owner sees an idea, and anyone can claim it', async () => {
+		const { meg, sam, ann, l, bday } = await scene();
+		expect((await act('addExtra', sam, l, { title: 'Gloves', as: 'idea' })).kind).toBe('ok');
+		const [x] = await extras(l);
+		expect(x).toMatchObject({ userId: sam.id, claimerId: null, status: null, occasionId: null });
+
+		expect((await loadList(ann, l)).extras[0]).toMatchObject({ title: 'Gloves', byName: 'Sam', claim: null });
+		expect(JSON.stringify(await loadList(meg, l))).not.toContain('Gloves');
+
+		expect((await act('claimExtra', ann, l, { extraId: x.id, occasionId: bday.id })).kind).toBe('ok');
+		expect((await loadList(sam, l)).extras[0].claim).toEqual({ status: 'buying', mine: false, byName: 'Ann', occasionId: bday.id, locked: false });
+		expect((await loadList(ann, l)).extras[0].claim).toMatchObject({ status: 'buying', mine: true });
+
+		// Only one person can get it.
+		expect(await act('claimExtra', sam, l, { extraId: x.id, occasionId: bday.id })).toMatchObject({ kind: 'fail', status: 409 });
+
+		expect((await act('boughtExtra', ann, l, { extraId: x.id })).kind).toBe('ok');
+		expect((await extras(l))[0]).toMatchObject({ claimerId: ann.id, status: 'bought', occasionId: bday.id });
+	});
+
+	it('needs an occasion to claim when there is a choice, but not to add an idea', async () => {
+		const { sam, ann, l } = await scene();
+		expect((await act('addExtra', sam, l, { title: 'Gloves', as: 'idea' })).kind).toBe('ok');
+		const [x] = await extras(l);
+		expect(await act('claimExtra', ann, l, { extraId: x.id })).toMatchObject({ kind: 'fail' });
+	});
+
+	it('undo puts it back as an idea', async () => {
+		const { sam, ann, l, bday } = await scene();
+		await act('addExtra', sam, l, { title: 'Gloves', as: 'idea' });
+		const [x] = await extras(l);
+		await act('claimExtra', ann, l, { extraId: x.id, occasionId: bday.id });
+		await act('unclaimExtra', sam, l, { extraId: x.id }); // not Sam's claim: nothing happens
+		expect((await extras(l))[0].claimerId).toBe(ann.id);
+		await act('unclaimExtra', ann, l, { extraId: x.id });
+		expect((await extras(l))[0]).toMatchObject({ claimerId: null, status: null, occasionId: null });
+	});
+
+	it('the person who added it can rename it and move its occasion', async () => {
+		const { sam, ann, l, bday, xmas } = await scene();
+		await act('addExtra', sam, l, { title: 'Gloves', occasionId: bday.id });
+		const [x] = await extras(l);
+		expect(await act('editExtra', ann, l, { extraId: x.id, title: 'Hat' })).toMatchObject({ kind: 'fail' });
+		expect((await act('editExtra', sam, l, { extraId: x.id, title: 'Red gloves', occasionId: xmas.id })).kind).toBe('ok');
+		expect((await extras(l))[0]).toMatchObject({ title: 'Red gloves', occasionId: xmas.id });
+		expect(await act('editExtra', sam, l, { extraId: x.id, title: ' ' })).toMatchObject({ kind: 'fail' });
+	});
+
+	it("can't move it once its occasion is opened", async () => {
+		const { meg, sam, l, bday, xmas } = await scene();
+		await act('addExtra', sam, l, { title: 'Gloves', occasionId: bday.id });
+		const [x] = await extras(l);
+		await act('openOccasion', meg, l, { occasionId: bday.id });
+		expect((await loadList(sam, l)).extras[0].claim.locked).toBe(true);
+		expect(await act('editExtra', sam, l, { extraId: x.id, title: 'Gloves', occasionId: xmas.id })).toMatchObject({ kind: 'fail' });
+		expect(await act('setExtraOccasion', sam, l, { extraId: x.id, occasionId: xmas.id })).toMatchObject({ kind: 'fail' });
+		expect(await act('unclaimExtra', sam, l, { extraId: x.id })).toMatchObject({ kind: 'fail' });
+		expect((await extras(l))[0]).toMatchObject({ occasionId: bday.id, claimerId: sam.id });
+	});
+
+	it("once someone else is getting your idea, you can't change or remove it", async () => {
+		const { sam, ann, l, bday } = await scene();
+		await act('addExtra', sam, l, { title: 'Gloves', as: 'idea' });
+		const [x] = await extras(l);
+		await act('claimExtra', ann, l, { extraId: x.id, occasionId: bday.id });
+		expect((await loadList(sam, l)).extras[0].editable).toBe(false);
+		expect(await act('editExtra', sam, l, { extraId: x.id, title: 'Hat' })).toMatchObject({ kind: 'fail' });
+		expect(await act('removeExtra', sam, l, { extraId: x.id })).toMatchObject({ kind: 'fail' });
+		expect(await extras(l)).toHaveLength(1);
+	});
+
+	it('a bought idea is revealed as from whoever got it; one still being bought never is', async () => {
+		const meg = await createUser({ name: 'Meg' });
+		const sam = await createUser({ name: 'Sam' });
+		const ann = await createUser({ name: 'Ann' });
+		const l = await createList(meg);
+		for (const u of [sam, ann]) {
+			await share(l, u);
+			await view(l, u);
+		}
+		await act('addExtra', sam, l, { title: 'Gloves', as: 'idea' });
+		await act('addExtra', sam, l, { title: 'Hat', as: 'idea' });
+		const rows = await extras(l);
+		const gloves = rows.find((r) => r.title === 'Gloves')!;
+		const hat = rows.find((r) => r.title === 'Hat')!;
+		await act('claimExtra', ann, l, { extraId: gloves.id });
+		await act('boughtExtra', ann, l, { extraId: gloves.id });
+		await act('claimExtra', ann, l, { extraId: hat.id });
+		await markReceived(meg, sam);
+		expect((await loadGifts(meg)).extras).toEqual([]);
+		await markReceived(meg, ann);
+		expect((await loadGifts(meg)).extras).toEqual([{ kind: 'extra', id: gloves.id, title: 'Gloves', giverId: ann.id, occasion: null }]);
 	});
 });
 
