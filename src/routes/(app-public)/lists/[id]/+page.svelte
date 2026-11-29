@@ -205,6 +205,11 @@
 				]
 					.filter(Boolean)
 					.join(' · ')}
+				{#if data.occasions.length || data.list.eventDate}
+					<a href="/lists/{data.list.id}/calendar.ics" class="calendar-link" download data-sveltekit-reload
+						><Icon name="calendar" size={14} />Add to calendar</a
+					>
+				{/if}
 			</p>
 		</div>
 	</div>
@@ -226,7 +231,10 @@
 					my items.
 				{/if}
 			</p>
-			<button class="btn btn-outline" disabled={busy}>{data.list.archived ? 'Unarchive' : 'Archive list'}</button>
+			<div class="archive-actions">
+				<a href="/lists/new?from={data.list.id}" class="btn btn-outline">Start a new list from this</a>
+				<button class="btn btn-outline" disabled={busy}>{data.list.archived ? 'Unarchive' : 'Archive list'}</button>
+			</div>
 		</form>
 	{/if}
 
@@ -575,6 +583,7 @@
 							<form method="POST" action="?/archive" class="danger" use:enhance={busyEnhance}>
 								<button class="btn btn-text" disabled={busy}>Archive this list</button>
 							</form>
+							<a href="/lists/new?from={data.list.id}" class="btn btn-text">Start a new list from this</a>
 						{/if}
 						{#if !isSanta}
 							<form
@@ -660,6 +669,19 @@
 		background: var(--gold-soft);
 		border-radius: 4px;
 		color: var(--ink);
+	}
+	.calendar-link {
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+		margin-left: 10px;
+		color: inherit;
+		white-space: nowrap;
+	}
+	.archive-actions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8px;
 	}
 	.archive-note p {
 		flex: 1 1 260px;

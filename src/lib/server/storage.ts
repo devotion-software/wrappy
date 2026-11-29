@@ -92,3 +92,16 @@ export async function presignGet(
 export async function readLocal(key: string): Promise<Uint8Array> {
 	return fs.readFile(localPath(key));
 }
+
+/** Copy a stored file to a new key (R2 copies it server-side; nothing is downloaded). */
+export async function copyObject(fromKey: string, toKey: string): Promise<void> {
+	if (usingR2) {
+		const source = `/${BUCKET}/${fromKey.split('/').map(encodeURIComponent).join('/')}`;
+		const res = await r2().fetch(objectUrl(toKey), { method: 'PUT', headers: { 'x-amz-copy-source': source } });
+		if (!res.ok) throw new Error(`R2 copy failed (${res.status}): ${await res.text().catch(() => '')}`);
+	} else {
+		const to = localPath(toKey);
+		await fs.mkdir(path.dirname(to), { recursive: true });
+		await fs.copyFile(localPath(fromKey), to);
+	}
+}

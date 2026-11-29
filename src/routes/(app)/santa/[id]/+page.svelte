@@ -56,7 +56,15 @@
 					<p class="fact-label">Names drawn</p>
 					<p class="write fact-value">{drawn ? (formatDate(String(s.drawnAt).slice(0, 10)) ?? 'Yes') : 'Not yet'}</p>
 				</div>
-				<div class="fact"><p class="fact-label">Gift swap</p><p class="write fact-value">{formatDate(s.exchangeDate) ?? 'To be decided'}</p></div>
+				<div class="fact">
+					<p class="fact-label">Gift swap</p>
+					<p class="write fact-value">{formatDate(s.exchangeDate) ?? 'To be decided'}</p>
+					{#if s.exchangeDate}
+						<a href="/santa/{s.id}/calendar.ics" class="calendar-link" download data-sveltekit-reload
+							><Icon name="calendar" size={14} />Add to calendar</a
+						>
+					{/if}
+				</div>
 			</div>
 
 			{#if data.recipient}
@@ -528,5 +536,13 @@
 		.page :global(.invite > .margin) {
 			left: 26px !important;
 		}
+	}
+	.calendar-link {
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+		margin-top: 4px;
+		font-size: 13px;
+		color: var(--ink2);
 	}
 </style>
