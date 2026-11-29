@@ -58,6 +58,20 @@ sessions, OTPs, passkey challenges and rate limits all live in MariaDB, and imag
 migrations on start; a database lock makes them take turns. Point health checks at `/healthz`,
 and size `DB_POOL_SIZE` so instances × pool stays under MariaDB's `max_connections`.
 
+### Notifications
+
+People can turn on phone and desktop notifications for each device on their account page
+(`src/lib/server/push.ts`). They hear when a list is shared with them, when names are drawn in a
+Secret Santa, and when their Santa (or the person they're buying for) sends a note. Items added to
+lists they can see come as one notification per hourly round, using What's new's own rules. The wording
+never includes what a note says, who anyone is buying for, or anything about reservations, because
+notifications can show on a locked screen.
+
+To switch it on, run `bunx web-push generate-vapid-keys` once and set `VAPID_PUBLIC_KEY`,
+`VAPID_PRIVATE_KEY` and `VAPID_SUBJECT` (a `mailto:` address) in Coolify. Keep the same keys for good:
+new ones stop every existing subscription working. On iPhone and iPad, notifications only work once
+Wrappy has been added to the home screen.
+
 ### Error reporting
 
 Errors always go to the container's logs. To have them sent to Sentry too, create a project there

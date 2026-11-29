@@ -5,6 +5,7 @@
 	import { onMount } from 'svelte';
 	import { authClient } from '#lib/auth-client';
 	import Sheet from '#lib/components/ui/Sheet.svelte';
+	import PushToggle from '#lib/components/PushToggle.svelte';
 	import Icon from '#lib/components/ui/Icon.svelte';
 	import { CURRENCIES, MONTHS, birthdayLabel, plural } from '#lib/format';
 
@@ -165,6 +166,18 @@
 			</div>
 		</form>
 	</Sheet>
+
+	{#if data.pushKey}
+		<Sheet margin={false} padding="24px">
+			<h2 class="hand h2" id="notifications">Notifications</h2>
+			<p class="copy">
+				Get a notification on this phone or computer when someone shares a list with you, adds things to a list you can see,
+				or there's Secret Santa news. They never say what's in a note or who you're buying for. Turn them on for each device
+				you use.
+			</p>
+			<PushToggle key={data.pushKey} />
+		</Sheet>
+	{/if}
 
 	<Sheet margin={false} padding="24px">
 		<h2 class="hand h2">Passkeys</h2>

@@ -34,7 +34,10 @@ export default defineConfig({
 			BETTER_AUTH_URL: BASE_URL,
 			RESEND_API_KEY: '',
 			SMTP_HOST: process.env.SMTP_HOST || 'localhost',
-			SMTP_PORT: process.env.SMTP_PORT || '1028'
+			SMTP_PORT: process.env.SMTP_PORT || '1028',
+			// A key pair just for these tests, so the notifications toggle shows. Nothing is sent with it.
+			VAPID_PUBLIC_KEY: 'BFnoIRp4xTR0GlhwMaWKmMF15vJk3lH3Vg7OP4KcnZOxb1-36UrAC-De42_r-SjRfAUqhzlOlMPO4LMwHac2nuQ',
+			VAPID_PRIVATE_KEY: 'zCCvf-Rn29OxJo0uam_pUtXmxXSoVqXNj6_uj9cRwCU'
 		}
 	}
 });

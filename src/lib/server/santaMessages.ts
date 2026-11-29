@@ -11,6 +11,7 @@ import { santaMember, santaMessage, user } from './db/schema';
 import { newId } from './ids';
 import { getEmailPrefs, unsubscribeToken } from './emailPrefs';
 import { sendSantaMessageEmail } from './email';
+import { sendPush } from './push';
 import type { SantaRow } from './santa';
 
 export const MAX_MESSAGE = 1000;
@@ -116,5 +117,12 @@ export async function sendMessage(
 			}).catch((e) => console.error('santa message email failed', e));
 		}
 	}
+	// Not what it says: notifications show on locked screens.
+	await sendPush([toId], {
+		title: fromGiver ? 'A note from your Secret Santa' : `${me.name.split(' ')[0]} replied`,
+		body: `In ${s.name}. Tap to read it.`,
+		url: `/santa/${s.id}#messages`,
+		tag: `santa-message-${s.id}-${fromGiver ? 'from-santa' : 'from-recipient'}`
+	});
 	return { sent: true };
 }

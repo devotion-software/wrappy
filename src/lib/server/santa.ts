@@ -5,6 +5,7 @@ import { list, santa, santaExclusion, santaMember, user } from './db/schema';
 import { newId } from './ids';
 import { drawAssignments } from './santaDraw';
 import { sendSantaAssignmentEmail } from './email';
+import { sendPush } from './push';
 import { formatDate, formatPrice } from '#lib/format';
 
 export type SantaRow = typeof santa.$inferSelect;
@@ -114,6 +115,11 @@ export async function runDraw(s: SantaRow, baseUrl: string): Promise<string | nu
 				url: `${baseUrl}/santa/${s.id}`
 			})
 		)
+	);
+	// Never who you're buying for: notifications show on locked screens.
+	await sendPush(
+		members.map((m) => m.userId),
+		{ title: `Names drawn for ${s.name}`, body: "See who you're buying for.", url: `/santa/${s.id}`, tag: `santa-${s.id}` }
 	);
 	return null;
 }

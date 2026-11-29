@@ -70,3 +70,10 @@ const santaMessages = createLimiter('santa-msg', { limit: 40, windowMs: 60 * 60 
 export function takeMessageBudget(userId: string): Promise<boolean> {
 	return santaMessages.take(userId);
 }
+
+/** Test notifications a user may send themselves: 10 an hour. */
+const pushTests = createLimiter('push-test', { limit: 10, windowMs: 60 * 60 * 1000 });
+
+export function takePushTestBudget(userId: string): Promise<boolean> {
+	return pushTests.take(userId);
+}

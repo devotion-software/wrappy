@@ -279,6 +279,32 @@ export const activitySeen = mysqlTable('activity_seen', {
 	seenAt: timestamp('seen_at', { fsp: 3 }).notNull()
 });
 
+/** A browser that said yes to notifications (one per device). See server/push.ts. */
+export const pushSubscription = mysqlTable(
+	'push_subscription',
+	{
+		id: id().primaryKey(),
+		userId: userRef('user_id')
+			.notNull()
+			.references(() => user.id, { onDelete: 'cascade' }),
+		endpoint: text('endpoint').notNull(),
+		// sha256 of the endpoint: endpoints can be too long for a unique index.
+		endpointHash: char('endpoint_hash', { length: 64 }).notNull(),
+		p256dh: varchar('p256dh', { length: 200 }).notNull(),
+		auth: varchar('auth', { length: 100 }).notNull(),
+		createdAt: created()
+	},
+	(t) => [uniqueIndex('push_subscription_endpoint_uq').on(t.endpointHash), index('push_subscription_user_idx').on(t.userId)]
+);
+
+/** When someone was last sent a "new items" notification, so the hourly round only tells them once. */
+export const pushDigest = mysqlTable('push_digest', {
+	userId: userRef('user_id')
+		.primaryKey()
+		.references(() => user.id, { onDelete: 'cascade' }),
+	sentAt: timestamp('sent_at', { fsp: 3 }).notNull()
+});
+
 export const profileAbout = mysqlTable('profile_about', {
 	userId: userRef('user_id')
 		.primaryKey()

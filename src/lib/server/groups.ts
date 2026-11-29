@@ -4,6 +4,7 @@ import { db } from './db';
 import { friendGroup, friendGroupMember, listShare, user } from './db/schema';
 import { newId, newToken } from './ids';
 import { sendListInviteEmail } from './email';
+import { sendPush, sharedMessage } from './push';
 import type { ListRow } from './access';
 
 /**
@@ -148,6 +149,7 @@ export async function shareListWithGroup(l: ListRow, sharer: { id: string; name:
 			listTitle: l.title,
 			url: `${origin}/lists/${l.id}?invite=${shareId}`
 		}).catch(() => {});
+		await sendPush([p.id], sharedMessage(sharer.name, l));
 	}
 	return added;
 }

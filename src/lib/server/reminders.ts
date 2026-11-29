@@ -33,6 +33,7 @@ import { sendBuyingReminderEmail, sendListReminderEmail, sendSantaReminderEmail 
 import { unsubscribeToken, type ReminderKind } from './emailPrefs';
 import { formatDate, formatPrice } from '#lib/format';
 import { reportError } from './errors';
+import { runItemsPush } from './push';
 
 const DAY = 24 * 60 * 60 * 1000;
 /** List reminders go out when the date is this many days away or fewer (each once). */
@@ -317,6 +318,13 @@ export function startReminders(baseUrl: string, everyMinutes = 60): void {
 					} catch (e) {
 						await reportError(e, { source: 'prices' });
 					}
+				}
+				// Phone notifications about new items, for people who turned them on.
+				try {
+					const pushed = await runItemsPush();
+					if (pushed) console.log(`[push] told ${pushed} people about new items`);
+				} catch (e) {
+					await reportError(e, { source: 'push' });
 				}
 			} finally {
 				await conn.query('SELECT RELEASE_LOCK(?)', [LOCK]);

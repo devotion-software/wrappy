@@ -11,6 +11,7 @@ import { parseListForm } from '#lib/server/listForm';
 import { createItem, importImages, importPastedList, parseItemForm, restoreItem, santaPriceProblem } from '#lib/server/items';
 import { fetchLinkMeta, looksLikeUrl, normaliseUrl } from '#lib/server/linkFetch';
 import { sendListInviteEmail } from '#lib/server/email';
+import { sendPush, sharedMessage } from '#lib/server/push';
 import { claimActions } from '#lib/server/claims';
 import { guestChoices, listOccasions, occasionActions, occasionNames } from '#lib/server/occasions';
 import { extraActions, loadExtras } from '#lib/server/extras';
@@ -328,6 +329,7 @@ export const actions: Actions = {
 				// ?invite lets the sign-in page fill in their email if they're signed out (see signInOr404).
 				url: `${event.url.origin}/lists/${l.id}?invite=${shareId}`
 			}).catch(() => {});
+			if (existingUser) await sendPush([existingUser.id], sharedMessage(me.name, l));
 		}
 		return { shared: email };
 	},

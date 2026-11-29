@@ -9,6 +9,7 @@ import { accountSummary, deleteAccount } from '#lib/server/account';
 import { needsConfirming } from '#lib/server/confirmed';
 import { addBirthdayToList, birthdayLists, getAbout, parseAboutForm, saveAbout } from '#lib/server/about';
 import { isoDay } from '#lib/server/reminders';
+import { pushPublicKey } from '#lib/server/push';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals }) => {
@@ -18,7 +19,8 @@ export const load: PageServerLoad = async ({ locals }) => {
 		emails: REMINDER_KINDS.map((kind) => ({ kind, label: REMINDER_LABELS[kind], on: prefs[kind] })),
 		summary,
 		about,
-		birthdayLists: lists
+		birthdayLists: lists,
+		pushKey: pushPublicKey()
 	};
 };
 
