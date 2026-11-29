@@ -24,7 +24,8 @@ export default defineConfig({
 		{ name: 'mobile', use: { ...devices['Pixel 7'] }, grep: /@mobile/ }
 	],
 	webServer: {
-		command: `bunx vite dev --port ${E2E_PORT} --strictPort`,
+		// Prepare the test database first: Playwright starts this before globalSetup.
+		command: `bun tests/setup/prepare-db.ts && bunx vite dev --port ${E2E_PORT} --strictPort`,
 		url: `${BASE_URL}/healthz`,
 		reuseExistingServer: !process.env.CI,
 		timeout: 120_000,
