@@ -34,7 +34,8 @@ export async function membersOf(santaId: string) {
 		.from(santaMember)
 		.innerJoin(user, eq(user.id, santaMember.userId))
 		.where(eq(santaMember.santaId, santaId))
-		.orderBy(asc(santaMember.joinedAt));
+		// Join order; people who joined in the same millisecond by name, so the order never shuffles.
+		.orderBy(asc(santaMember.joinedAt), asc(user.name), asc(santaMember.userId));
 }
 
 export async function exclusionsOf(santaId: string) {
