@@ -46,6 +46,7 @@ export const actions: Actions = {
 			if (problem) return fail(400, { error: problem });
 		}
 		const { itemId } = await createItem(locals.user!.id, parsed.input, { listIds: l ? [l.id] : [] });
-		redirect(303, `/items/${itemId}${l ? `?list=${l.id}` : ''}`);
+		// From a Secret Santa: the item page's back link goes back there too.
+		redirect(303, `/items/${itemId}${l ? `?list=${l.id}${l.santaId ? '&from=santa' : ''}` : ''}`);
 	}
 };

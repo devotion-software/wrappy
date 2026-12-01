@@ -14,10 +14,12 @@
 
 	let { data, form } = $props();
 
-	// Keep ?list= on every form post so the back link still points at the list after saving.
-	const listQuery = $derived(data.back ? `&list=${data.back}` : '');
-	const backHref = $derived(data.back ? `/lists/${data.back}` : '/items');
-	const backLabel = $derived(data.back ? (data.allLists.find((l) => l.id === data.back)?.title ?? 'Back') : 'All my items');
+	// Keep ?list= (and from=santa) on every form post so the back link still points the same way after saving.
+	const listQuery = $derived(data.back ? `&list=${data.back}${data.backSanta ? '&from=santa' : ''}` : '');
+	const backHref = $derived(data.backSanta ? `/santa/${data.backSanta.id}` : data.back ? `/lists/${data.back}` : '/items');
+	const backLabel = $derived(
+		data.backSanta?.name ?? (data.back ? (data.allLists.find((l) => l.id === data.back)?.title ?? 'Back') : 'All my items')
+	);
 	const host = (u: string) => {
 		try {
 			return new URL(u).hostname.replace(/^www\./, '');

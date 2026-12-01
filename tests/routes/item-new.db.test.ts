@@ -106,6 +106,9 @@ describe('/items/new action', () => {
 			kind: 'redirect'
 		});
 		expect(await outcome(() => actions.default(fakeEvent({ user: me, path, form: { title: 'Free' } })))).toMatchObject({ kind: 'redirect' });
-		expect(await db.select().from(itemList).where(eq(itemList.listId, l.id))).toHaveLength(2);
+		const o = await outcome(() => actions.default(fakeEvent({ user: me, path, form: { title: 'Socks' } })));
+		const socks = (await myItems(me.id)).find((i) => i.title === 'Socks')!;
+		expect(o).toEqual({ kind: 'redirect', status: 303, location: `/items/${socks.id}?list=${l.id}&from=santa` });
+		expect(await db.select().from(itemList).where(eq(itemList.listId, l.id))).toHaveLength(3);
 	});
 });

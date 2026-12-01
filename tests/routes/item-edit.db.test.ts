@@ -96,6 +96,21 @@ describe('/items/[id] load', () => {
 		expect((await ok<any>(() => load(ev(me, it.id, undefined, `/items/${it.id}?list=${mine.id}`)))).back).toBe(mine.id);
 		expect((await ok<any>(() => load(ev(me, it.id, undefined, `/items/${it.id}?list=${theirs.id}`)))).back).toBeNull();
 	});
+
+	it('goes back to the Secret Santa only when it came from there', async () => {
+		const me = await createUser();
+		const l = await santaListFor(me);
+		const it = await createItem(me, {}, { lists: [l] });
+		const fromSanta = await ok<any>(() => load(ev(me, it.id, undefined, `/items/${it.id}?list=${l.id}&from=santa`)));
+		expect(fromSanta.backSanta).toEqual({ id: l.santaId, name: expect.any(String) });
+		expect(fromSanta.nav).toBe('/santa');
+		const fromList = await ok<any>(() => load(ev(me, it.id, undefined, `/items/${it.id}?list=${l.id}`)));
+		expect(fromList.backSanta).toBeNull();
+		expect(fromList.nav).toBeUndefined();
+		// from=santa on an ordinary list means nothing.
+		const plain = await createList(me);
+		expect((await ok<any>(() => load(ev(me, it.id, undefined, `/items/${it.id}?list=${plain.id}&from=santa`)))).backSanta).toBeNull();
+	});
 });
 
 describe('/items/[id] actions on someone else’s item', () => {
@@ -411,6 +426,17 @@ describe('delete', () => {
 			location: `/lists/${l.id}`
 		});
 		expect(await db.select().from(itemList).where(and(eq(itemList.listId, l.id), eq(itemList.itemId, it.id)))).toEqual([]);
+	});
+
+	it('goes back to the Secret Santa when it came from there', async () => {
+		const me = await createUser();
+		const l = await santaListFor(me);
+		const it = await createItem(me, {}, { lists: [l] });
+		expect(await outcome(() => actions.delete(ev(me, it.id, {}, `/items/${it.id}?list=${l.id}&from=santa`)))).toEqual({
+			kind: 'redirect',
+			status: 303,
+			location: `/santa/${l.santaId}`
+		});
 	});
 
 	it('ignores ?list= pointing at someone else’s list', async () => {

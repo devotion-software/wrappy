@@ -30,7 +30,14 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
 		itemDetail(it.id),
 		listsContaining(it.id),
 		db
-			.select({ id: list.id, title: list.title, santaId: list.santaId, limit: santa.priceLimit, currency: santa.currency })
+			.select({
+				id: list.id,
+				title: list.title,
+				santaId: list.santaId,
+				santaName: santa.name,
+				limit: santa.priceLimit,
+				currency: santa.currency
+			})
 			.from(list)
 			.leftJoin(santa, eq(santa.id, list.santaId))
 			.where(eq(list.ownerId, me.id))
@@ -42,7 +49,10 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
 			.innerJoin(user, eq(user.id, itemSuggestion.userId))
 			.where(eq(itemSuggestion.itemId, it.id))
 	]);
-	const backList = url.searchParams.get('list');
+	const backList = allLists.find((l) => l.id === url.searchParams.get('list')) ?? null;
+	// Came here from a Secret Santa page (New item there): go back to it, with Secret Santa lit in the menu.
+	const backSanta =
+		backList?.santaId && url.searchParams.get('from') === 'santa' ? { id: backList.santaId, name: backList.santaName ?? 'Secret Santa' } : null;
 	return {
 		item: it,
 		links,
@@ -55,7 +65,9 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
 		})),
 		people,
 		suggestion: suggestion ?? null,
-		back: backList && allLists.some((l) => l.id === backList) ? backList : null
+		back: backList?.id ?? null,
+		backSanta,
+		nav: backSanta ? '/santa' : undefined
 	};
 };
 
@@ -216,9 +228,10 @@ export const actions: Actions = {
 		const back = url.searchParams.get('list');
 		if (back) {
 			const [l] = await db
-				.select({ id: list.id })
+				.select({ id: list.id, santaId: list.santaId })
 				.from(list)
 				.where(and(eq(list.id, back), eq(list.ownerId, locals.user!.id)));
+			if (l?.santaId && url.searchParams.get('from') === 'santa') redirect(303, `/santa/${l.santaId}`);
 			if (l) redirect(303, `/lists/${l.id}`);
 		}
 		redirect(303, '/items');
