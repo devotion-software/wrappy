@@ -92,6 +92,9 @@ describe('/santa/[id] load', () => {
 		expect(data.organiser).toEqual({
 			joinToken: s.joinToken,
 			missingAddress: [],
+			typedAddresses: {},
+			invites: [],
+			friends: [],
 			exclusions: [{ a: x, b: y, aName: 'Ann', bName: 'Cat' }]
 		});
 	});

@@ -44,6 +44,30 @@
 		};
 	};
 	let busy = $state(false);
+	let inviteFriend = $state('');
+	let addFriend = $state('');
+	let addressFor = $state<string | null>(null);
+	type Done = { result: { type: string }; update: (o?: { reset?: boolean }) => Promise<void> };
+	// Clear the form once it worked; keep what was typed when it didn't.
+	const resetEnhance = () => {
+		busy = true;
+		return async ({ result, update }: Done) => {
+			await update({ reset: result.type === 'success' });
+			if (result.type === 'success') {
+				inviteFriend = '';
+				addFriend = '';
+			}
+			busy = false;
+		};
+	};
+	const memberAddressEnhance = () => {
+		busy = true;
+		return async ({ result, update }: Done) => {
+			await update({ reset: false });
+			if (result.type === 'success') addressFor = null;
+			busy = false;
+		};
+	};
 	const busyEnhance = () => {
 		busy = true;
 		return async ({ update }: { update: (o?: { reset?: boolean }) => Promise<void> }) => {
@@ -267,6 +291,74 @@
 							>{#key copied}<span class="copy-label" in:pop>{#if copied}<Icon name="tick" size={16} strokeWidth={2.4} />Copied{:else}Copy{/if}</span>{/key}</button
 						>
 					</div>
+
+					<form method="POST" action="?/invite" class="invite-form" use:enhance={resetEnhance}>
+						<p class="copy">Or we'll email them the link{data.organiser.friends.length ? ', or pick a friend' : ''}.</p>
+						{#if data.organiser.friends.length}
+							<label for="invite-friend" class="label">Friend</label>
+							<select id="invite-friend" name="friendId" class="line-input select" bind:value={inviteFriend}>
+								<option value="">Someone else, by email…</option>
+								{#each data.organiser.friends as f (f.id)}<option value={f.id}>{f.name}</option>{/each}
+							</select>
+						{/if}
+						{#if !inviteFriend}
+							<label for="invite-email" class="label">Email</label>
+							<input id="invite-email" name="email" type="email" class="line-input" required autocomplete="off" placeholder="sam@example.com" value={form && 'inviteEmail' in form ? form.inviteEmail : ''} />
+						{/if}
+						<button class="btn btn-dark" disabled={busy}><Icon name="mail" size={16} />Send invite</button>
+						{#if form?.inviteError}<p class="field-error" role="alert">{form.inviteError}</p>{/if}
+						{#if form?.invited}<p class="meta" role="status">Invite sent to {form.invited}.</p>{/if}
+					</form>
+
+					{#if data.organiser.invites.length}
+						<div class="invited">
+							<p class="fact-label">Invited, not joined yet</p>
+							{#each data.organiser.invites as inv (inv.id)}
+								<div class="excl">
+									<span class="write invitee">{inv.label}</span>
+									<form method="POST" action="?/cancelInvite" use:enhance={busyEnhance}>
+										<input type="hidden" name="inviteId" value={inv.id} />
+										<button class="btn btn-text small" aria-label="Cancel invite for {inv.label}">Cancel</button>
+									</form>
+								</div>
+							{/each}
+						</div>
+					{/if}
+				</Sheet>
+
+				<Sheet margin={false} padding="24px">
+					<h2 class="hand h2">Add someone yourself</h2>
+					<p class="copy">
+						Put someone straight in{s.requireAddress ? ' and fill in their address' : ''}. If they're not on Wrappy, we'll make them an account and email them to say they've been added.
+					</p>
+					<form method="POST" action="?/addPerson" class="invite-form" use:enhance={resetEnhance}>
+						{#if data.organiser.friends.length}
+							<label for="add-friend" class="label">Friend</label>
+							<select id="add-friend" name="friendId" class="line-input select" bind:value={addFriend}>
+								<option value="">Someone else…</option>
+								{#each data.organiser.friends as f (f.id)}<option value={f.id}>{f.name}</option>{/each}
+							</select>
+						{/if}
+						{#if !addFriend}
+							<label for="add-name" class="label">Name</label>
+							<input id="add-name" name="name" class="line-input" required maxlength="60" autocomplete="off" placeholder="Grandma Jo" value={form?.add?.name ?? ''} />
+							<label for="add-email" class="label">Email</label>
+							<input id="add-email" name="email" type="email" class="line-input" required autocomplete="off" placeholder="jo@example.com" value={form?.add?.email ?? ''} />
+						{/if}
+						{#if s.requireAddress}
+							<SantaAddressField
+								id="add-address"
+								label="Their address (optional)"
+								required={false}
+								autocomplete="off"
+								value={form?.add?.address ?? ''}
+								hint="Only whoever draws them sees it, and you. They can change it."
+							/>
+						{/if}
+						<button class="btn btn-dark" disabled={busy}><Icon name="plus" size={16} />Add to {s.name}</button>
+						{#if form?.addError}<p class="field-error" role="alert">{form.addError}</p>{/if}
+						{#if form?.added}<p class="meta" role="status">{form.added} is in.</p>{/if}
+					</form>
 				</Sheet>
 			{/if}
 
@@ -281,6 +373,14 @@
 							<Checkbox checked size={20} tilt={tiltFor(m.id)} />
 							<span class="write">{m.name}</span>
 							{#if data.organiser?.missingAddress.includes(m.id)}<span class="meta">no address yet</span>{/if}
+							{#if data.organiser && s.requireAddress && m.id !== data.user?.id && (data.organiser.missingAddress.includes(m.id) || data.organiser.typedAddresses[m.id])}
+								<button
+									class="btn btn-text small"
+									aria-expanded={addressFor === m.id}
+									onclick={() => (addressFor = addressFor === m.id ? null : m.id)}
+									>{data.organiser.typedAddresses[m.id] ? 'Edit address' : 'Add address'}</button
+								>
+							{/if}
 							{#if data.isOrganiser && !drawn && m.id !== data.user?.id}
 								<form
 									method="POST"
@@ -292,6 +392,23 @@
 								</form>
 							{/if}
 						</div>
+						{#if addressFor === m.id && data.organiser}
+							<form method="POST" action="?/setMemberAddress" class="member-address" use:enhance={memberAddressEnhance}>
+								<input type="hidden" name="userId" value={m.id} />
+								<SantaAddressField
+									id="address-{m.id}"
+									label="{m.name}'s address"
+									autocomplete="off"
+									value={data.organiser.typedAddresses[m.id] ?? ''}
+									hint="Only whoever draws {m.name} sees it, and you. {m.name} can change it."
+								/>
+								{#if form?.memberAddressError?.userId === m.id}<p class="field-error" role="alert">{form.memberAddressError.message}</p>{/if}
+								<div class="note-actions">
+									<button class="btn btn-dark" disabled={busy}>Save address</button>
+									<button type="button" class="btn btn-text" onclick={() => (addressFor = null)}>Cancel</button>
+								</div>
+							</form>
+						{/if}
 					{:else}
 						<p class="meta">No one has joined yet.</p>
 					{/each}
@@ -559,6 +676,31 @@
 	}
 	.excl .write {
 		font-size: 20px;
+	}
+	.invite-form {
+		display: flex;
+		flex-direction: column;
+		align-items: stretch;
+		gap: 4px;
+		margin-top: 16px;
+	}
+	.invite-form .copy {
+		margin: 0 0 4px;
+	}
+	.invite-form > .btn {
+		align-self: flex-start;
+		margin-top: 12px;
+	}
+	.invited {
+		margin-top: 20px;
+	}
+	.invitee {
+		min-width: 0;
+		overflow-wrap: anywhere;
+	}
+	.member-address {
+		padding: 12px 0 16px;
+		border-bottom: 1px solid var(--rule);
 	}
 	.excl-form {
 		display: flex;

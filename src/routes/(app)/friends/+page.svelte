@@ -2,6 +2,7 @@
 	import Sheet from '#lib/components/ui/Sheet.svelte';
 	import Avatar from '#lib/components/ui/Avatar.svelte';
 	import ListCard from '#lib/components/ListCard.svelte';
+	import Icon from '#lib/components/ui/Icon.svelte';
 	import { plural } from '#lib/format';
 
 	import { enhance } from '$app/forms';
@@ -25,17 +26,54 @@
 		{#if data.q}
 			<div class="results">
 				{#each data.results as r (r.username)}
-					<a href="/u/{r.username}" class="person">
-						<Avatar name={r.name} />
-						<span class="who"><span class="write">{r.name}</span><span class="meta">@{r.username} · {r.lists ? plural(r.lists, 'public list') : 'no public lists yet'}</span></span>
-						<span class="btn btn-outline">View</span>
-					</a>
+					<div class="person">
+						<a href="/u/{r.username}" class="person-link">
+							<Avatar name={r.name} />
+							<span class="who"><span class="write">{r.name}</span><span class="meta">@{r.username} · {r.lists ? plural(r.lists, 'public list') : 'no public lists yet'}</span></span>
+						</a>
+						{#if r.isFriend}
+							<span class="meta added"><Icon name="tick" size={14} strokeWidth={2.4} />Friend</span>
+						{:else}
+							<form method="POST" action="?q={encodeURIComponent(data.q)}&/addFriend" use:enhance={() => async ({ update }) => update({ reset: false })}>
+								<input type="hidden" name="username" value={r.username} />
+								<button class="btn btn-dark" aria-label="Add {r.name} as a friend"><Icon name="plus" size={16} />Add friend</button>
+							</form>
+						{/if}
+						<a href="/u/{r.username}" class="btn btn-outline">View</a>
+					</div>
 				{:else}
 					<p class="empty">No one matches "{data.q}". To find someone without public lists, search for their exact @username.</p>
 				{/each}
 			</div>
 		{/if}
+		{#if form?.friendError}<p class="field-error" role="alert">{form.friendError}</p>{/if}
 	</Sheet>
+
+	<section class="block" id="friends">
+		<div>
+			<h2 class="section-title">Your friends</h2>
+			<p class="meta intro">Friends are just for you: they aren't told when you add them. Use them to invite people to a Secret Santa in one tap.</p>
+		</div>
+		{#if data.friends.length}
+			<ul class="groups">
+				{#each data.friends as f (f.id)}
+					<li class="person">
+						{#if f.username}
+							<a href="/u/{f.username}" class="person-link"><Avatar name={f.name} /><span class="who"><span class="write">{f.name}</span><span class="meta">@{f.username}</span></span></a>
+						{:else}
+							<span class="person-link"><Avatar name={f.name} /><span class="who"><span class="write">{f.name}</span></span></span>
+						{/if}
+						<form method="POST" action="?q={encodeURIComponent(data.q)}&/removeFriend" use:enhance>
+							<input type="hidden" name="id" value={f.id} />
+							<button class="btn btn-text" aria-label="Remove {f.name} from your friends">Remove</button>
+						</form>
+					</li>
+				{/each}
+			</ul>
+		{:else}
+			<p class="empty">Search for someone above and tap Add friend.</p>
+		{/if}
+	</section>
 
 	<section class="block" id="groups">
 		<div>
@@ -113,6 +151,23 @@
 		border-bottom: 1px solid var(--rule);
 		text-decoration: none;
 		color: var(--ink);
+	}
+	.person-link {
+		flex: 1;
+		min-width: 0;
+		display: flex;
+		align-items: center;
+		gap: 14px;
+		text-decoration: none;
+		color: var(--ink);
+	}
+	.added {
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+	}
+	.person form {
+		margin: 0;
 	}
 	.who {
 		flex: 1;

@@ -486,6 +486,24 @@ export const friendGroupMember = mysqlTable(
 	(t) => [primaryKey({ columns: [t.groupId, t.userId] }), index('friend_group_member_user_idx').on(t.userId)]
 );
 
+/**
+ * Friends are one-way, like contacts: adding someone doesn't tell them or need their approval.
+ * Used to pick people quickly, e.g. when inviting to a Secret Santa.
+ */
+export const friend = mysqlTable(
+	'friend',
+	{
+		userId: userRef('user_id')
+			.notNull()
+			.references(() => user.id, { onDelete: 'cascade' }),
+		friendId: userRef('friend_id')
+			.notNull()
+			.references(() => user.id, { onDelete: 'cascade' }),
+		createdAt: created()
+	},
+	(t) => [primaryKey({ columns: [t.userId, t.friendId] }), index('friend_friend_idx').on(t.friendId)]
+);
+
 // ── Secret Santa ─────────────────────────────────────────────────────────────
 
 export const santa = mysqlTable(
@@ -523,11 +541,32 @@ export const santaMember = mysqlTable(
 		listId: id('list_id').references(() => list.id, { onDelete: 'set null' }),
 		// Who this member is buying for. Private to this member.
 		assignedToId: userRef('assigned_to_id').references(() => user.id, { onDelete: 'set null' }),
-		// Postal address for this exchange. Only ever shown to whoever draws this member.
+		// Postal address for this exchange. Only ever shown to whoever draws this member, and to the
+		// organiser when the organiser typed it in (addressByOrganiser).
 		address: text('address'),
+		addressByOrganiser: boolean('address_by_organiser').default(false).notNull(),
 		joinedAt: timestamp('joined_at', { fsp: 3 }).defaultNow().notNull()
 	},
 	(t) => [primaryKey({ columns: [t.santaId, t.userId] }), index('santa_member_user_idx').on(t.userId)]
+);
+
+/**
+ * People the organiser invited by email or from their friends. They still join themselves through
+ * the join link; the row is removed when they join or the organiser cancels it.
+ */
+export const santaInvite = mysqlTable(
+	'santa_invite',
+	{
+		id: id().primaryKey(),
+		santaId: id('santa_id')
+			.notNull()
+			.references(() => santa.id, { onDelete: 'cascade' }),
+		email: varchar('email', { length: 255 }).notNull(),
+		// Set when the invite went to someone already on Wrappy (a friend, or a known email).
+		userId: userRef('user_id').references(() => user.id, { onDelete: 'cascade' }),
+		createdAt: created()
+	},
+	(t) => [uniqueIndex('santa_invite_santa_email_uq').on(t.santaId, t.email), index('santa_invite_email_idx').on(t.email)]
 );
 
 /** Pairs who must not draw each other (applies both ways). */

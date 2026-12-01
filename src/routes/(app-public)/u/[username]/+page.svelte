@@ -2,6 +2,8 @@
 	import Avatar from '#lib/components/ui/Avatar.svelte';
 	import ListCard from '#lib/components/ListCard.svelte';
 	import AboutCard from '#lib/components/AboutCard.svelte';
+	import Icon from '#lib/components/ui/Icon.svelte';
+	import { enhance } from '$app/forms';
 
 	let { data } = $props();
 	const isMe = $derived(data.user?.id === data.profileUserId);
@@ -16,6 +18,17 @@
 			<h1 class="hand">{data.profile.name}</h1>
 			<p class="meta">@{data.profile.username}</p>
 		</div>
+		{#if data.user && !isMe}
+			<form method="POST" action={data.isFriend ? '?/removeFriend' : '?/addFriend'} class="friend-form" use:enhance>
+				{#if data.isFriend}
+					<button class="btn btn-outline btn-md" aria-label="Remove {data.profile.name} from your friends"
+						><Icon name="tick" size={16} strokeWidth={2.4} />Friends</button
+					>
+				{:else}
+					<button class="btn btn-dark btn-md"><Icon name="plus" size={16} />Add friend</button>
+				{/if}
+			</form>
+		{/if}
 	</div>
 
 	{#if data.about}
@@ -75,6 +88,9 @@
 	h1 {
 		margin: 0;
 		font-size: 60px;
+	}
+	.friend-form {
+		margin-left: auto;
 	}
 	.who .meta {
 		margin: 4px 0 0;

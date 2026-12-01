@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { addSantaMember, createList, createSanta, createUser, share, uniq, view } from '../helpers/fixtures';
 import { fakeEvent, ok } from '../helpers/event';
-import { load } from '../../src/routes/(app)/friends/+page.server';
+import { actions, load } from '../../src/routes/(app)/friends/+page.server';
 import { db } from '#lib/server/db';
 import { list } from '#lib/server/db/schema';
 import { eq } from 'drizzle-orm';
@@ -29,8 +29,8 @@ describe('/friends search', () => {
 		const byUser = await findable(`Bob Jones`, `${tag}bob`);
 		const res = await search(me, tag);
 		expect(res.results).toEqual([
-			{ name: byName.name, username: byName.username, lists: 2 },
-			{ name: 'Bob Jones', username: byUser.username, lists: 1 }
+			{ name: byName.name, username: byName.username, lists: 2, isFriend: false },
+			{ name: 'Bob Jones', username: byUser.username, lists: 1, isFriend: false }
 		]);
 		// Usernames match only as a prefix; "@" is ignored.
 		expect((await search(me, `@${tag}`)).results.map((r: any) => r.username)).toContain(byUser.username);
@@ -62,7 +62,7 @@ describe('/friends search', () => {
 		const friend = await createUser({ name: `Quiet ${tag}`, username: `qt${tag}` });
 		await createList(friend);
 		const res = await search(me, `@QT${tag}`);
-		expect(res.results).toEqual([{ name: friend.name, username: friend.username, lists: 0 }]);
+		expect(res.results).toEqual([{ name: friend.name, username: friend.username, lists: 0, isFriend: false }]);
 		expect((await search(me, `qt${tag}`)).results).toHaveLength(1);
 		// Partial matches still only find people with public lists.
 		expect((await search(me, `qt${tag.slice(0, -1)}`)).results).toEqual([]);
@@ -116,5 +116,41 @@ describe('/friends shared lists', () => {
 		const data = await search(me, '');
 		expect(data.shared.map((l: any) => l.id).sort()).toEqual([invited.id, opened.id].sort());
 		expect(data.shared.every((l: any) => l.ownerName === friend.name)).toBe(true);
+	});
+});
+
+describe('/friends adding friends', () => {
+	const act = (me: any, name: 'addFriend' | 'removeFriend', form: Record<string, string>) =>
+		ok<any>(() => (actions as any)[name](fakeEvent({ user: me, path: '/friends', form })));
+
+	it('adds from search without telling them, shows up in my friends, and removes', async () => {
+		const tag = uniq();
+		const me = await createUser();
+		const pal = await findable(`Pal ${tag}`, `pal${tag}`);
+		expect(await act(me, 'addFriend', { username: pal.username! })).toEqual({ friendAdded: pal.username });
+		// Twice is fine.
+		await act(me, 'addFriend', { username: `@${pal.username}` });
+
+		const res = await search(me, tag);
+		expect(res.results).toEqual([{ name: pal.name, username: pal.username, lists: 1, isFriend: true }]);
+		expect(res.friends).toEqual([{ id: pal.id, name: pal.name, username: pal.username }]);
+		// One-way: they don't get me as a friend.
+		expect((await search(pal, 'zz')).friends).toEqual([]);
+
+		await act(me, 'removeFriend', { id: pal.id });
+		expect((await search(me, tag)).friends).toEqual([]);
+	});
+
+	it('refuses unknown usernames and myself', async () => {
+		const me = await createUser({ username: `me${uniq()}` });
+		const { outcome } = await import('../helpers/event');
+		expect(await outcome(() => (actions as any).addFriend(fakeEvent({ user: me, path: '/friends', form: { username: 'nobody-' + uniq() } })))).toMatchObject({
+			kind: 'fail',
+			status: 404
+		});
+		expect(await outcome(() => (actions as any).addFriend(fakeEvent({ user: me, path: '/friends', form: { username: me.username! } })))).toMatchObject({
+			kind: 'fail',
+			status: 400
+		});
 	});
 });

@@ -1,11 +1,12 @@
-import { error } from '@sveltejs/kit';
+import { error, fail, redirect } from '@sveltejs/kit';
 import { eq } from 'drizzle-orm';
 import { db } from '#lib/server/db';
 import { user } from '#lib/server/db/schema';
 import { privateListsSharedWith, publicListsOf } from '#lib/server/lists';
 import { getAbout } from '#lib/server/about';
 import { plural } from '#lib/format';
-import type { PageServerLoad } from './$types';
+import { addFriend, friendIdsAmong, removeFriend, userIdByUsername } from '#lib/server/friends';
+import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ params, locals }) => {
 	const [u] = await db
@@ -25,9 +26,28 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 		sharedLists,
 		about,
 		profileUserId: u.id,
+		isFriend: locals.user && locals.user.id !== u.id ? (await friendIdsAmong(locals.user.id, [u.id])).has(u.id) : false,
 		meta: {
 			title: `${u.name}'s wish lists`,
 			description: lists.length ? `${plural(lists.length, 'wish list')} on Wrappy.` : `${u.name} is on Wrappy.`
 		}
 	};
+};
+
+export const actions: Actions = {
+	addFriend: async ({ params, locals }) => {
+		if (!locals.user) redirect(303, `/signin?next=${encodeURIComponent(`/u/${params.username}`)}`);
+		const id = await userIdByUsername(params.username);
+		if (!id) error(404, 'No one has that username.');
+		if (id === locals.user.id) return fail(400, { friendError: "That's you." });
+		await addFriend(locals.user.id, id);
+		return { friendAdded: true };
+	},
+
+	removeFriend: async ({ params, locals }) => {
+		if (!locals.user) redirect(303, `/signin?next=${encodeURIComponent(`/u/${params.username}`)}`);
+		const id = await userIdByUsername(params.username);
+		if (id) await removeFriend(locals.user.id, id);
+		return { friendRemoved: true };
+	}
 };

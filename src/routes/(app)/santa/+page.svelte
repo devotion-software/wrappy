@@ -17,6 +17,19 @@
 		<a href="/santa/new" class="btn btn-primary btn-md"><Icon name="plus" strokeWidth={2.2} />Organise a Secret Santa</a>
 	</div>
 
+	{#if data.invites.length}
+		<section class="invites" aria-label="Invitations">
+			{#each data.invites as inv (inv.id)}
+				<Sheet margin={false} padding="18px 24px">
+					<div class="invite">
+						<p class="write invite-text">{inv.organiserName} invited you to <strong>{inv.name}</strong></p>
+						<a href="/santa/join/{inv.joinToken}" class="btn btn-dark btn-md">Have a look</a>
+					</div>
+				</Sheet>
+			{/each}
+		</section>
+	{/if}
+
 	{#if data.santas.length}
 		<div class="grid">
 			{#each data.santas as s (s.id)}
@@ -50,6 +63,22 @@
 	h1 {
 		margin: 0;
 		font-size: 60px;
+	}
+	.invites {
+		display: flex;
+		flex-direction: column;
+		gap: 12px;
+	}
+	.invite {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 12px 20px;
+	}
+	.invite-text {
+		margin: 0;
+		font-size: 22px;
 	}
 	.sub {
 		margin: 8px 0 0;

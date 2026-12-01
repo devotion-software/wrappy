@@ -2,7 +2,25 @@ import { error, fail, redirect } from '@sveltejs/kit';
 import { and, asc, eq, isNull } from 'drizzle-orm';
 import { db } from '#lib/server/db';
 import { item, itemList, list, santa, santaExclusion, user } from '#lib/server/db/schema';
-import { exclusionsOf, getSanta, joinSanta, lastAddress, leaveSanta, membersOf, runDraw, setAddress, type SantaRow } from '#lib/server/santa';
+import {
+	addPersonToSanta,
+	cancelInvite,
+	exclusionsOf,
+	getSanta,
+	invitesOf,
+	inviteToSanta,
+	joinSanta,
+	lastAddress,
+	leaveSanta,
+	membersOf,
+	parseEmail,
+	parsePersonName,
+	runDraw,
+	setAddress,
+	type SantaRow
+} from '#lib/server/santa';
+import { myFriends } from '#lib/server/friends';
+import { takeSantaInviteBudget } from '#lib/server/rateLimit';
 import { parseAddress, parseSantaForm } from '#lib/server/santaForm';
 import { addItemToList } from '#lib/server/lists';
 import { santaPriceProblem } from '#lib/server/items';
@@ -56,6 +74,8 @@ export const load: PageServerLoad = async (event) => {
 	const recipient = mine?.assignedToId ? members.find((m) => m.userId === mine.assignedToId) : null;
 	const threads = mine ? await myThreads(s, me.id) : { toRecipient: null, toSanta: null };
 	const byId = new Map(members.map((m) => [m.userId, m.name]));
+	const friends = isOrganiser ? await myFriends(me.id) : [];
+	const friendIds = new Set(friends.map((f) => f.id));
 
 	return {
 		santa: {
@@ -91,8 +111,14 @@ export const load: PageServerLoad = async (event) => {
 		organiser: isOrganiser
 			? {
 					joinToken: s.joinToken,
-					// Names only: the organiser never sees anyone's address.
+					// The organiser never sees an address someone gave themselves: only ones the organiser typed in.
 					missingAddress: s.requireAddress ? members.filter((m) => !m.address).map((m) => m.userId) : [],
+					typedAddresses: Object.fromEntries(
+						members.filter((m) => m.address && m.addressByOrganiser).map((m) => [m.userId, m.address!])
+					) as Record<string, string>,
+					invites: (await invitesOf(s.id)).map((i) => ({ id: i.id, label: i.userId && friendIds.has(i.userId) ? i.name! : i.email })),
+					// Friends who aren't playing yet, to invite or add in one tap.
+					friends: friends.filter((f) => !members.some((m) => m.userId === f.id)).map((f) => ({ id: f.id, name: f.name })),
 					// Pairs are stored in id order; show the names alphabetically so the order is predictable.
 					exclusions: (await exclusionsOf(s.id)).map((e) => {
 						const [aName, bName] = [byId.get(e.userA) ?? '?', byId.get(e.userB) ?? '?'].sort((x, y) =>
@@ -169,6 +195,76 @@ export const actions: Actions = {
 				)
 			);
 		return { excluded: true };
+	},
+
+	/** Invite a friend (friendId) or an email address; they join themselves through the link. */
+	invite: async (event) => {
+		const { me, s, isOrganiser } = await context(event);
+		requireOrganiser(isOrganiser);
+		requireOpen(s);
+		const fd = await event.request.formData();
+		const friendId = String(fd.get('friendId') ?? '');
+		let who: { friendId: string } | { email: string };
+		if (friendId) who = { friendId };
+		else {
+			const parsed = parseEmail(fd.get('email'));
+			if ('error' in parsed) return fail(400, { inviteError: parsed.error, inviteEmail: String(fd.get('email') ?? '') });
+			who = parsed;
+		}
+		if (!(await takeSantaInviteBudget(me.id))) return fail(429, { inviteError: "You've sent a lot of invites. Wait a while and try again.", inviteEmail: 'email' in who ? who.email : '' });
+		const res = await inviteToSanta(s, me, who, event.url.origin);
+		if ('error' in res) return fail(400, { inviteError: res.error, inviteEmail: 'email' in who ? who.email : '' });
+		return { invited: res.invited };
+	},
+
+	cancelInvite: async (event) => {
+		const { s, isOrganiser } = await context(event);
+		requireOrganiser(isOrganiser);
+		await cancelInvite(s.id, String((await event.request.formData()).get('inviteId') ?? ''));
+		return { inviteCancelled: true };
+	},
+
+	/** Add someone straight in: a friend, or a name + email (making them an account if needed). */
+	addPerson: async (event) => {
+		const { me, s, isOrganiser } = await context(event);
+		requireOrganiser(isOrganiser);
+		requireOpen(s);
+		const fd = await event.request.formData();
+		const echo = { name: String(fd.get('name') ?? ''), email: String(fd.get('email') ?? ''), address: String(fd.get('address') ?? '') };
+		const bad = (message: string) => fail(400, { addError: message, add: echo });
+		const friendId = String(fd.get('friendId') ?? '');
+		let who: { friendId: string } | { name: string; email: string };
+		if (friendId) who = { friendId };
+		else {
+			const name = parsePersonName(fd.get('name'));
+			if ('error' in name) return bad(name.error);
+			const email = parseEmail(fd.get('email'));
+			if ('error' in email) return bad(email.error);
+			who = { name: name.name, email: email.email };
+		}
+		const addr = parseAddress(fd.get('address'));
+		if ('error' in addr) return bad(addr.error);
+		if (!(await takeSantaInviteBudget(me.id))) return fail(429, { addError: "You've added a lot of people. Wait a while and try again.", add: echo });
+		const res = await addPersonToSanta(s, me, who, s.requireAddress ? addr.address : null, event.url.origin);
+		if ('error' in res) return bad(res.error);
+		return { added: res.added };
+	},
+
+	/** The organiser fills in an address for someone who hasn't given one (or changes one they typed). */
+	setMemberAddress: async (event) => {
+		const { s, members, isOrganiser } = await context(event);
+		requireOrganiser(isOrganiser);
+		if (!s.requireAddress) error(400, "This Secret Santa doesn't ask for addresses.");
+		const fd = await event.request.formData();
+		const userId = String(fd.get('userId') ?? '');
+		const m = members.find((x) => x.userId === userId);
+		if (!m) error(404, 'Not taking part');
+		// Never overwrite (or reveal) an address the person gave themselves.
+		if (m.address && !m.addressByOrganiser) return fail(400, { memberAddressError: { userId, message: `${m.name} has already given an address.` } });
+		const parsed = parseAddress(fd.get('address'));
+		if ('error' in parsed) return fail(400, { memberAddressError: { userId, message: parsed.error } });
+		await setAddress(s.id, userId, parsed.address, true);
+		return { memberAddressSaved: userId };
 	},
 
 	removeMember: needsConfirming(async (event) => {

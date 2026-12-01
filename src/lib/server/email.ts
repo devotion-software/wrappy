@@ -73,6 +73,51 @@ export async function sendGroupInviteEmail(opts: { email: string; inviterName: s
 	);
 }
 
+/** The organiser of a Secret Santa invited this email address to join it. */
+export async function sendSantaInviteEmail(opts: { email: string; organiserName: string; santaName: string; url: string }) {
+	const organiser = escapeHtml(opts.organiserName);
+	const name = escapeHtml(opts.santaName);
+	await deliver(
+		{
+			to: opts.email,
+			subject: `${opts.organiserName} invited you to ${opts.santaName}`,
+			html: renderLayout(
+				`<strong>${organiser}</strong> invited you to the Secret Santa <strong>${name}</strong> on Wrappy. Join, add a few wishes, and you'll find out who you're buying for when names are drawn.`,
+				button(opts.url, `Join ${opts.santaName}`)
+			),
+			text: `${opts.organiserName} invited you to the Secret Santa "${opts.santaName}" on Wrappy.\n\nJoin: ${opts.url}`
+		},
+		`santa invite: ${opts.url}`
+	);
+}
+
+/**
+ * The organiser added this person to a Secret Santa themselves. `newAccount` when the organiser
+ * also created their Wrappy account, so they know why they're hearing from us.
+ */
+export async function sendSantaAddedEmail(opts: { email: string; organiserName: string; santaName: string; url: string; newAccount: boolean }) {
+	const organiser = escapeHtml(opts.organiserName);
+	const name = escapeHtml(opts.santaName);
+	const intro = opts.newAccount
+		? `<strong>${organiser}</strong> made you a Wrappy account and added you to the Secret Santa <strong>${name}</strong>. To sign in, use this email address: we'll send you a code, no password needed.`
+		: `<strong>${organiser}</strong> added you to the Secret Santa <strong>${name}</strong> on Wrappy.`;
+	const introText = opts.newAccount
+		? `${opts.organiserName} made you a Wrappy account and added you to the Secret Santa "${opts.santaName}". To sign in, use this email address: we'll send you a code, no password needed.`
+		: `${opts.organiserName} added you to the Secret Santa "${opts.santaName}" on Wrappy.`;
+	await deliver(
+		{
+			to: opts.email,
+			subject: opts.newAccount ? `${opts.organiserName} added you to ${opts.santaName} on Wrappy` : `You're in ${opts.santaName}`,
+			html: renderLayout(
+				`${intro}<p style="margin:12px 0 0;">Add a few wishes so your Santa has ideas. You'll find out who you're buying for when names are drawn. Not for you? You can leave from the same page.</p>`,
+				button(opts.url, `Open ${opts.santaName}`)
+			),
+			text: `${introText}\n\nAdd a few wishes so your Santa has ideas. You'll find out who you're buying for when names are drawn. Not for you? You can leave from the same page.\n\nOpen it: ${opts.url}`
+		},
+		`santa added${opts.newAccount ? ' (new account)' : ''}: ${opts.url}`
+	);
+}
+
 /** Secret Santa names have been drawn: tell one member who they're buying for. */
 export async function sendSantaAssignmentEmail(opts: {
 	email: string;

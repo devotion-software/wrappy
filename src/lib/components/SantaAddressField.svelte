@@ -2,24 +2,37 @@
 	interface Props {
 		value?: string | null;
 		label?: string;
+		/** Element id; give each field on a page its own. */
+		id?: string;
+		required?: boolean;
+		hint?: string;
+		/** Off when someone types another person's address, so the browser doesn't offer their own. */
+		autocomplete?: 'street-address' | 'off';
 	}
-	let { value = '', label = 'Your address' }: Props = $props();
+	let {
+		value = '',
+		label = 'Your address',
+		id = 'address',
+		required = true,
+		hint = 'Only the person who draws you will see this, so they can post your present.',
+		autocomplete = 'street-address'
+	}: Props = $props();
 </script>
 
 <div class="field">
-	<label for="address">{label}</label>
+	<label for={id}>{label}</label>
 	<textarea
-		id="address"
+		{id}
 		name="address"
 		class="line-input area"
 		rows="4"
 		maxlength="500"
-		required
-		autocomplete="street-address"
+		{required}
+		{autocomplete}
 		placeholder={'1 Holly Lane\nLeeds\nLS1 1AA'}
-		aria-describedby="address-hint">{value ?? ''}</textarea
+		aria-describedby="{id}-hint">{value ?? ''}</textarea
 	>
-	<p id="address-hint" class="hint">Only the person who draws you will see this, so they can post your present.</p>
+	<p id="{id}-hint" class="hint">{hint}</p>
 </div>
 
 <style>

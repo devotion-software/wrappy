@@ -64,6 +64,13 @@ export function takeGroupInviteBudget(userId: string): Promise<boolean> {
 	return groupInvites.take(userId);
 }
 
+/** Secret Santa invites and adds (each sends an email) an organiser may make: 60 an hour. */
+const santaInvites = createLimiter('santa-invite', { limit: 60, windowMs: 60 * 60 * 1000 });
+
+export function takeSantaInviteBudget(userId: string): Promise<boolean> {
+	return santaInvites.take(userId);
+}
+
 /** Secret Santa messages a user may send: 40 an hour. */
 const santaMessages = createLimiter('santa-msg', { limit: 40, windowMs: 60 * 60 * 1000 });
 

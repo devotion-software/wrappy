@@ -162,6 +162,13 @@
       "when": 1796121273749,
       "tag": "0022_santa_address",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "5",
+      "when": 1796122647809,
+      "tag": "0023_friends_santa_invites",
+      "breakpoints": true
     }
   ]
 }
