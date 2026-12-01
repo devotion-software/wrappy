@@ -26,7 +26,7 @@ vi.mock('$app/env', () => ({
 	version: 'test'
 }));
 
-import { handle, init } from './hooks.server';
+import { appHandle as handle, init } from './hooks.server';
 
 const HTML = '<!doctype html><html lang="en"><body>hi</body></html>';
 

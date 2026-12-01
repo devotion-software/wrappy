@@ -6,6 +6,12 @@ WORKDIR /app
 COPY package.json bun.lock ./
 RUN bun install --frozen-lockfile
 COPY . .
+# Optional: with these set, the build uploads source maps to Sentry (and deletes them from ./build).
+# Coolify passes SOURCE_COMMIT, which names the release.
+ARG SENTRY_AUTH_TOKEN
+ARG SENTRY_ORG
+ARG SENTRY_PROJECT
+ARG SOURCE_COMMIT
 RUN bun run build
 
 # ── deps: production-only node_modules for the externalised runtime imports ──

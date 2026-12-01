@@ -1,8 +1,9 @@
 import { auth } from '#lib/auth';
 import { usingR2 } from '#lib/server/storage';
 import { startReminders } from '#lib/server/reminders';
-import { reportError } from '#lib/server/errors';
+import * as Sentry from '@sentry/sveltekit';
 import { redirect } from '@sveltejs/kit';
+import { sequence } from '@sveltejs/kit/hooks';
 import type { Handle, HandleServerError, ServerInit } from '@sveltejs/kit/hooks';
 import { building, dev } from '$app/env';
 
@@ -32,12 +33,15 @@ export const init: ServerInit = () => {
 	}
 };
 
-export const handle: Handle = async ({ event, resolve }) => {
+/** Auth, theme and security headers. Exported for tests: `handle` wraps it in Sentry's. */
+export const appHandle: Handle = async ({ event, resolve }) => {
 	// Populate locals for every request so load functions & actions can gate access.
 	// Better Auth's own endpoints are served by src/routes/api/auth/[...all].
 	const session = await auth.api.getSession({ headers: event.request.headers });
 	event.locals.user = session?.user ?? null;
 	event.locals.session = session?.session ?? null;
+	// Just the id: lib/sentry.ts drops anything else about the user.
+	if (event.locals.user) Sentry.setUser({ id: event.locals.user.id });
 
 	// Everything under (app) needs a signed-in user. Checked here, not only in the layout load,
 	// because form actions and page loads don't wait for the layout.
@@ -76,16 +80,17 @@ const SECURITY_HEADERS: Record<string, string> = {
 };
 
 /**
- * Errors thrown by our code or something it calls (not `error(404, …)` and the like, or SvelteKit's
- * own 404s, which aren't bugs). Reported with the route pattern, never the URL: secret-link
- * tokens are part of some paths. Visitors still see the usual error page.
+ * Sentry first: it traces the request, and serves the browser SDK's tunnel (hooks.client.ts)
+ * before our auth check sees it.
  */
-export const handleError: HandleServerError = async ({ kind, error, event }) => {
+export const handle: Handle = sequence(Sentry.sentryHandle(), appHandle);
+
+/**
+ * Errors thrown by our code or something it calls (not `error(404, …)` and the like, or SvelteKit's
+ * own 404s, which aren't bugs) go to Sentry when SENTRY_DSN is set, and always to the console.
+ * lib/sentry.ts keeps secret-link tokens out of what's sent. Visitors still see the usual error page.
+ */
+export const handleError: HandleServerError = Sentry.handleErrorWithSentry<HandleServerError>(({ kind, error, event }) => {
 	if (kind !== 'unknown') return;
-	await reportError(error, {
-		source: 'request',
-		route: event.route.id,
-		method: event.request.method,
-		userId: event.locals.user?.id ?? null
-	});
-};
+	console.error(`[request] ${event.request.method} ${event.route.id ?? '(no route)'}`, error);
+});

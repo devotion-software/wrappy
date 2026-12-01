@@ -1,4 +1,5 @@
 /// <reference types="vitest/config" />
+import { sentrySvelteKit } from '@sentry/sveltekit/vite';
 import adapter from '@sveltejs/adapter-node';
 import { sveltekit } from '@sveltejs/kit/vite';
 import { defineConfig, loadEnv } from 'vite';
@@ -23,6 +24,16 @@ export default defineConfig({
 		__APP_VERSION__: JSON.stringify(pkg.version)
 	},
 	plugins: [
+		// Must come before sveltekit(). Uploads source maps only when the build has SENTRY_AUTH_TOKEN
+		// (plus SENTRY_ORG and SENTRY_PROJECT), so stack traces in Sentry point at our source.
+		sentrySvelteKit({
+			autoUploadSourceMaps: !!process.env.SENTRY_AUTH_TOKEN,
+			org: process.env.SENTRY_ORG,
+			project: process.env.SENTRY_PROJECT,
+			authToken: process.env.SENTRY_AUTH_TOKEN,
+			telemetry: false,
+			...(process.env.SOURCE_COMMIT ? { release: { name: process.env.SOURCE_COMMIT } } : {})
+		}),
 		sveltekit({
 			compilerOptions: {
 				// Force runes mode for the project, except for libraries. Can be removed in svelte 6.
@@ -30,6 +41,8 @@ export default defineConfig({
 					filename.split(/[/\\]/).includes('node_modules') ? undefined : true
 			},
 			adapter: adapter(),
+			// OpenTelemetry spans for handle, loads and actions, which Sentry picks up as traces.
+			tracing: { server: true },
 			// SvelteKit adds nonces/hashes for its own inline scripts; app.html's theme script uses %sveltekit.nonce%.
 			csp: {
 				mode: 'auto',
