@@ -545,7 +545,10 @@ export const santaMember = mysqlTable(
 		// organiser when the organiser typed it in (addressByOrganiser).
 		address: text('address'),
 		addressByOrganiser: boolean('address_by_organiser').default(false).notNull(),
-		joinedAt: timestamp('joined_at', { fsp: 3 }).defaultNow().notNull()
+		joinedAt: timestamp('joined_at', { fsp: 3 }).defaultNow().notNull(),
+		// When the member themselves first joined or opened this exchange. Null while the organiser
+		// has added them and they haven't signed in and looked yet.
+		seenAt: timestamp('seen_at', { fsp: 3 })
 	},
 	(t) => [primaryKey({ columns: [t.santaId, t.userId] }), index('santa_member_user_idx').on(t.userId)]
 );

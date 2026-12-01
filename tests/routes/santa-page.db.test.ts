@@ -69,9 +69,9 @@ describe('/santa/[id] load', () => {
 		]);
 		const data = await ok<any>(() => load(ev(a, s.id)));
 		expect(data.members).toEqual([
-			{ id: a.id, name: 'Ann' },
-			{ id: b.id, name: 'Bob' },
-			{ id: c.id, name: 'Cat' }
+			{ id: a.id, name: 'Ann', joined: true },
+			{ id: b.id, name: 'Bob', joined: true },
+			{ id: c.id, name: 'Cat', joined: true }
 		]);
 		expect(data.recipient).toEqual({ name: 'Bob', listId: lb.id, address: null });
 		expect(JSON.stringify(data)).not.toContain('assignedToId');

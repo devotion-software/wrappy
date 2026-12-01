@@ -1,5 +1,5 @@
 import { error } from '@sveltejs/kit';
-import { and, asc, desc, eq, inArray, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull, or, sql } from 'drizzle-orm';
 import { db } from './db';
 import { friend, list, santa, santaExclusion, santaInvite, santaMember, user } from './db/schema';
 import { newId } from './ids';
@@ -31,7 +31,8 @@ export async function membersOf(santaId: string) {
 			assignedToId: santaMember.assignedToId,
 			address: santaMember.address,
 			addressByOrganiser: santaMember.addressByOrganiser,
-			joinedAt: santaMember.joinedAt
+			joinedAt: santaMember.joinedAt,
+			seenAt: santaMember.seenAt
 		})
 		.from(santaMember)
 		.innerJoin(user, eq(user.id, santaMember.userId))
@@ -47,8 +48,11 @@ export async function exclusionsOf(santaId: string) {
 		.where(eq(santaExclusion.santaId, santaId));
 }
 
-/** Join an exchange: creates the member's private Secret Santa wish list. Idempotent. */
-export async function joinSanta(s: SantaRow, userId: string, address: string | null = null) {
+/**
+ * Join an exchange: creates the member's private Secret Santa wish list. Idempotent.
+ * `addedByOrganiser` leaves them unseen until they open the exchange themselves.
+ */
+export async function joinSanta(s: SantaRow, userId: string, address: string | null = null, addedByOrganiser = false) {
 	const [existing] = await db
 		.select()
 		.from(santaMember)
@@ -59,13 +63,21 @@ export async function joinSanta(s: SantaRow, userId: string, address: string | n
 	const listId = newId();
 	await db.transaction(async (tx) => {
 		await tx.insert(list).values({ id: listId, ownerId: userId, title: s.name, santaId: s.id, visibility: 'private' });
-		await tx.insert(santaMember).values({ santaId: s.id, userId, listId, address });
+		await tx.insert(santaMember).values({ santaId: s.id, userId, listId, address, seenAt: addedByOrganiser ? null : new Date() });
 		// Whatever invites they had for this exchange are used up now.
 		const [u] = await tx.select({ email: user.email }).from(user).where(eq(user.id, userId)).limit(1);
 		await tx
 			.delete(santaInvite)
 			.where(and(eq(santaInvite.santaId, s.id), or(eq(santaInvite.userId, userId), eq(santaInvite.email, (u?.email ?? '').toLowerCase()))));
 	});
+}
+
+/** The member has opened the exchange themselves (first time only). */
+export async function markSantaSeen(santaId: string, userId: string) {
+	await db
+		.update(santaMember)
+		.set({ seenAt: new Date() })
+		.where(and(eq(santaMember.santaId, santaId), eq(santaMember.userId, userId), isNull(santaMember.seenAt)));
 }
 
 export async function leaveSanta(s: SantaRow, userId: string) {
@@ -345,7 +357,7 @@ export async function addPersonToSanta(
 	if (person.id === organiser.id) return { error: 'That’s you — use “Count me in” to take part.' };
 	if (await isMemberOf(s.id, person.id)) return { error: `${person.name} is already taking part.` };
 
-	await joinSanta(s, person.id, address);
+	await joinSanta(s, person.id, address, true);
 	if (address) await setAddress(s.id, person.id, address, true);
 
 	const url = `${origin}/santa/${s.id}`;

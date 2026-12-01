@@ -176,6 +176,13 @@
       "when": 1796124474992,
       "tag": "0024_verification_id_width",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "5",
+      "when": 1796126386783,
+      "tag": "0025_santa_member_seen",
+      "breakpoints": true
     }
   ]
 }

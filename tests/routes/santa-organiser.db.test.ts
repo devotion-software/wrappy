@@ -121,6 +121,22 @@ describe('/santa/[id] adding people', () => {
 		expect(await act(org, s.id, 'addPerson', { friendId: pal.id })).toMatchObject({ kind: 'fail', data: { addError: 'Pal is already taking part.' } });
 	});
 
+	it('shows people the organiser added as not joined until they open it themselves', async () => {
+		const org = await createUser();
+		const pal = await createUser({ name: 'Pal' });
+		const self = await createUser({ name: 'Self' });
+		await addFriend(org.id, pal.id);
+		const s = await createSanta(org);
+		await joinSanta(s, self.id);
+		await act(org, s.id, 'addPerson', { friendId: pal.id });
+		const joined = async () =>
+			Object.fromEntries((await ok<any>(() => load(ev(org, s.id)))).members.map((m: any) => [m.name, m.joined]));
+		expect(await joined()).toEqual({ Self: true, Pal: false });
+
+		await ok(() => load(ev(pal, s.id)));
+		expect(await joined()).toEqual({ Self: true, Pal: true });
+	});
+
 	it('needs a name and email for someone new, and only before the draw', async () => {
 		const org = await createUser();
 		const s = await createSanta(org);

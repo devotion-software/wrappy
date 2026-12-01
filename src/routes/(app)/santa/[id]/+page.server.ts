@@ -12,6 +12,7 @@ import {
 	joinSanta,
 	lastAddress,
 	leaveSanta,
+	markSantaSeen,
 	membersOf,
 	parseEmail,
 	parsePersonName,
@@ -44,6 +45,11 @@ async function context(event: RequestEvent | Parameters<PageServerLoad>[0]) {
 
 export const load: PageServerLoad = async (event) => {
 	const { me, s, members, mine, isOrganiser } = await context(event);
+	// Someone the organiser added has now signed in and opened it: they count as joined.
+	if (mine && !mine.seenAt) {
+		await markSantaSeen(s.id, me.id);
+		mine.seenAt = new Date();
+	}
 	const [organiser] = await db.select({ name: user.name }).from(user).where(eq(user.id, s.ownerId));
 
 	// My Santa wish list + my other wishes that fit the budget.
@@ -93,7 +99,8 @@ export const load: PageServerLoad = async (event) => {
 		organiserName: organiser?.name ?? '',
 		isOrganiser,
 		// Assignments are private: never send other members' matches to the browser.
-		members: members.map((m) => ({ id: m.userId, name: m.name })),
+		// joined: false while the organiser added them and they haven't opened it themselves yet.
+		members: members.map((m) => ({ id: m.userId, name: m.name, joined: m.seenAt !== null })),
 		me: mine
 			? {
 					listId: mine.listId,

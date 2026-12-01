@@ -125,7 +125,7 @@ export async function createSanta(
 /** Add a member with their Santa wish list, as joinSanta would. Returns the list. */
 export async function addSantaMember(s: { id: string; name?: string }, who: { id: string }) {
 	const l = await createList(who, { title: s.name ?? 'Santa', santaId: s.id });
-	await db.insert(santaMember).values({ santaId: s.id, userId: who.id, listId: l.id });
+	await db.insert(santaMember).values({ santaId: s.id, userId: who.id, listId: l.id, seenAt: new Date() });
 	return l;
 }
 

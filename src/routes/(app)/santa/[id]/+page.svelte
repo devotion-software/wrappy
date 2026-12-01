@@ -370,8 +370,9 @@
 				<div class="people">
 					{#each data.members as m (m.id)}
 						<div class="person">
-							<Checkbox checked size={20} tilt={tiltFor(m.id)} />
+							<Checkbox checked={m.joined} size={20} tilt={tiltFor(m.id)} />
 							<span class="write">{m.name}</span>
+							{#if !m.joined}<span class="meta">added by the organiser, hasn't opened it yet</span>{/if}
 							{#if data.organiser?.missingAddress.includes(m.id)}<span class="meta">no address yet</span>{/if}
 							{#if data.organiser && s.requireAddress && m.id !== data.user?.id && (data.organiser.missingAddress.includes(m.id) || data.organiser.typedAddresses[m.id])}
 								<button
