@@ -24,7 +24,8 @@ describe('/santa/join/[token] load', () => {
 		await addSantaMember(s, m);
 		const data = await ok<any>(() => load(ev(s.joinToken)));
 		expect(data).toEqual({
-			santa: { name: 'Office', description: 'Fun', budget: '£15', exchangeDate: '2026-12-18', drawn: false },
+			santa: { name: 'Office', description: 'Fun', budget: '£15', exchangeDate: '2026-12-18', drawn: false, requireAddress: false },
+			suggestedAddress: null,
 			organiserName: 'Olive',
 			members: [{ id: m.id, name: 'Max' }],
 			meta: { title: 'Join Office', description: 'Olive invited you to a Secret Santa · £15 limit.' }
@@ -85,5 +86,33 @@ describe('/santa/join/[token] action', () => {
 		const me = await createUser();
 		expect(await outcome(() => actions.default(ev(s.joinToken, me, {})))).toMatchObject({ kind: 'error', status: 400 });
 		expect(await isMember(s.id, me.id)).toBe(false);
+	});
+});
+
+describe('joining an exchange that needs an address', () => {
+	it('requires an address and saves it with the membership', async () => {
+		const s = await createSanta(await createUser(), { requireAddress: true });
+		const me = await createUser();
+		expect(await outcome(() => actions.default(ev(s.joinToken, me, { address: ' ' })))).toMatchObject({
+			kind: 'fail',
+			status: 400,
+			data: { error: expect.stringContaining('Enter your address') }
+		});
+		expect(await isMember(s.id, me.id)).toBe(false);
+		expect(await outcome(() => actions.default(ev(s.joinToken, me, { address: '1 High St\nLeeds' })))).toMatchObject({
+			kind: 'redirect',
+			location: `/santa/${s.id}`
+		});
+		const [row] = await db.select().from(santaMember).where(and(eq(santaMember.santaId, s.id), eq(santaMember.userId, me.id)));
+		expect(row.address).toBe('1 High St\nLeeds');
+	});
+
+	it('pre-fills the address from another exchange', async () => {
+		const me = await createUser();
+		const other = await createSanta(await createUser());
+		await addSantaMember(other, me);
+		await db.update(santaMember).set({ address: '9 Elm Rd' }).where(eq(santaMember.userId, me.id));
+		const s = await createSanta(await createUser(), { requireAddress: true });
+		expect((await ok<any>(() => load(ev(s.joinToken, me)))).suggestedAddress).toBe('9 Elm Rd');
 	});
 });

@@ -48,6 +48,11 @@ export function plural(n: number, one: string, many = `${one}s`): string {
 }
 
 /** Stable small tilt for a hand-drawn checkbox, derived from an id (−3° to +2.5°). */
+/** "Ann", "Ann and Bob", "Ann, Bob and Cat" */
+export function listNames(names: string[]): string {
+	return names.length < 2 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
+}
+
 export function tiltFor(id: string): number {
 	let h = 0;
 	for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) | 0;

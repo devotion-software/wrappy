@@ -73,7 +73,7 @@ describe('/santa/[id] load', () => {
 			{ id: b.id, name: 'Bob' },
 			{ id: c.id, name: 'Cat' }
 		]);
-		expect(data.recipient).toEqual({ name: 'Bob', listId: lb.id });
+		expect(data.recipient).toEqual({ name: 'Bob', listId: lb.id, address: null });
 		expect(JSON.stringify(data)).not.toContain('assignedToId');
 		expect(data.organiser).toBeNull();
 		expect(data.santa.status).toBe('drawn');
@@ -89,7 +89,11 @@ describe('/santa/[id] load', () => {
 		expect(data.recipient).toBeNull();
 		expect(data.wishes).toEqual([]);
 		expect(data.organiserName).toBe('Olive');
-		expect(data.organiser).toEqual({ joinToken: s.joinToken, exclusions: [{ a: x, b: y, aName: 'Ann', bName: 'Cat' }] });
+		expect(data.organiser).toEqual({
+			joinToken: s.joinToken,
+			missingAddress: [],
+			exclusions: [{ a: x, b: y, aName: 'Ann', bName: 'Cat' }]
+		});
 	});
 
 	it('lists my wishes with whether they are on my Santa list and fit the budget', async () => {
@@ -100,7 +104,7 @@ describe('/santa/[id] load', () => {
 		const over = await createItem(a, { title: 'D over', price: '20.01' });
 		const euro = await createItem(a, { title: 'E euro', price: '5.00', currency: 'EUR' });
 		const data = await ok<any>(() => load(ev(a, s.id)));
-		expect(data.me).toEqual({ listId: la.id });
+		expect(data.me).toEqual({ listId: la.id, address: null, suggestedAddress: null });
 		expect(data.wishes.map((w: any) => [w.id, w.onList, w.fits])).toEqual([
 			[on.id, true, true],
 			[free.id, false, true],
@@ -346,5 +350,71 @@ describe('toggleWish', () => {
 		expect(await onList(la.id, it.id)).toBe(true);
 		await ok(() => actions.toggleWish(ev(a, s.id, { itemId: it.id })));
 		expect(await onList(la.id, it.id)).toBe(false);
+	});
+});
+
+describe('addresses', () => {
+	const addr = (santaId: string, userId: string, address: string | null) =>
+		db.update(santaMember).set({ address }).where(and(eq(santaMember.santaId, santaId), eq(santaMember.userId, userId)));
+	const addrOf = async (santaId: string, userId: string) =>
+		(await db.select().from(santaMember).where(and(eq(santaMember.santaId, santaId), eq(santaMember.userId, userId))))[0]
+			.address;
+
+	it('shows the address only to whoever drew that person, and only when the exchange asks for one', async () => {
+		const { s, org, a, b, c, lb } = await scene({ requireAddress: true });
+		await addr(s.id, b.id, '1 High St\nLeeds');
+		await setDrawn(s, [
+			[a, b],
+			[b, c],
+			[c, a]
+		]);
+		expect((await ok<any>(() => load(ev(a, s.id)))).recipient).toEqual({ name: 'Bob', listId: lb.id, address: '1 High St\nLeeds' });
+		expect(JSON.stringify(await ok(() => load(ev(c, s.id))))).not.toContain('High St');
+		const orgData = await ok<any>(() => load(ev(org, s.id)));
+		expect(JSON.stringify(orgData)).not.toContain('High St');
+		expect(orgData.organiser.missingAddress.sort()).toEqual([a.id, c.id].sort());
+
+		await db.update(santa).set({ requireAddress: false }).where(eq(santa.id, s.id));
+		expect((await ok<any>(() => load(ev(a, s.id)))).recipient.address).toBeNull();
+	});
+
+	it('suggests the address I gave another exchange', async () => {
+		const { s, a } = await scene({ requireAddress: true });
+		const other = await createSanta(await createUser(), { name: 'Family' });
+		await addSantaMember(other, a);
+		await addr(other.id, a.id, '9 Elm Rd');
+		expect((await ok<any>(() => load(ev(a, s.id)))).me).toMatchObject({ address: null, suggestedAddress: '9 Elm Rd' });
+	});
+
+	it('saves, tidies and requires my address', async () => {
+		const { s, a } = await scene({ requireAddress: true });
+		expect(await outcome(() => actions.saveAddress(ev(a, s.id, { address: '  ' })))).toMatchObject({
+			kind: 'fail',
+			status: 400,
+			data: { addressError: expect.stringContaining('Enter your address') }
+		});
+		expect(await ok(() => actions.saveAddress(ev(a, s.id, { address: ' 1 High St \r\n Leeds ' })))).toEqual({ addressSaved: true });
+		expect(await addrOf(s.id, a.id)).toBe('1 High St\nLeeds');
+		const stranger = await createUser();
+		expect(await outcome(() => actions.saveAddress(ev(stranger, s.id, { address: 'x' })))).toMatchObject({ kind: 'error', status: 404 });
+	});
+
+	it('will not draw until everyone has given an address', async () => {
+		const { s, org, a, b, c } = await scene({ requireAddress: true });
+		await addr(s.id, a.id, 'A');
+		expect(await outcome(() => actions.draw(ev(org, s.id, {})))).toEqual({
+			kind: 'fail',
+			status: 400,
+			data: { drawError: 'Still waiting for an address from Bob and Cat.' }
+		});
+		await addr(s.id, b.id, 'B');
+		await addr(s.id, c.id, 'C');
+		expect(await ok(() => actions.draw(ev(org, s.id, {})))).toEqual({ drawn: true });
+	});
+
+	it('lets the organiser turn the requirement on', async () => {
+		const { s, org } = await scene();
+		await ok(() => actions.update(ev(org, s.id, { name: 'Office', currency: 'GBP', requireAddress: 'on' })));
+		expect((await getS(s.id)).requireAddress).toBe(true);
 	});
 });

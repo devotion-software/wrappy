@@ -1,12 +1,12 @@
 import { error } from '@sveltejs/kit';
-import { and, asc, eq, inArray, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, or, sql } from 'drizzle-orm';
 import { db } from './db';
 import { list, santa, santaExclusion, santaMember, user } from './db/schema';
 import { newId } from './ids';
 import { drawAssignments } from './santaDraw';
 import { sendSantaAssignmentEmail } from './email';
 import { sendPush } from './push';
-import { formatDate, formatPrice } from '#lib/format';
+import { formatDate, formatPrice, listNames } from '#lib/format';
 
 export type SantaRow = typeof santa.$inferSelect;
 
@@ -28,6 +28,7 @@ export async function membersOf(santaId: string) {
 			email: user.email,
 			listId: santaMember.listId,
 			assignedToId: santaMember.assignedToId,
+			address: santaMember.address,
 			joinedAt: santaMember.joinedAt
 		})
 		.from(santaMember)
@@ -44,7 +45,7 @@ export async function exclusionsOf(santaId: string) {
 }
 
 /** Join an exchange: creates the member's private Secret Santa wish list. Idempotent. */
-export async function joinSanta(s: SantaRow, userId: string) {
+export async function joinSanta(s: SantaRow, userId: string, address: string | null = null) {
 	const [existing] = await db
 		.select()
 		.from(santaMember)
@@ -55,7 +56,7 @@ export async function joinSanta(s: SantaRow, userId: string) {
 	const listId = newId();
 	await db.transaction(async (tx) => {
 		await tx.insert(list).values({ id: listId, ownerId: userId, title: s.name, santaId: s.id, visibility: 'private' });
-		await tx.insert(santaMember).values({ santaId: s.id, userId, listId });
+		await tx.insert(santaMember).values({ santaId: s.id, userId, listId, address });
 	});
 }
 
@@ -85,6 +86,10 @@ export async function runDraw(s: SantaRow, baseUrl: string): Promise<string | nu
 	if (s.status !== 'open') return 'Names have already been drawn.';
 	const members = await membersOf(s.id);
 	if (members.length < 3) return 'You need at least 3 people to draw names.';
+	if (s.requireAddress) {
+		const missing = members.filter((m) => !m.address).map((m) => m.name);
+		if (missing.length) return `Still waiting for an address from ${listNames(missing)}.`;
+	}
 	const excl = await exclusionsOf(s.id);
 	const result = drawAssignments(
 		members.map((m) => m.userId),
@@ -122,6 +127,24 @@ export async function runDraw(s: SantaRow, baseUrl: string): Promise<string | nu
 		{ title: `Names drawn for ${s.name}`, body: "See who you're buying for.", url: `/santa/${s.id}`, tag: `santa-${s.id}` }
 	);
 	return null;
+}
+
+/** The address someone last gave for another exchange, to save them typing it again. */
+export async function lastAddress(userId: string, exceptSantaId: string): Promise<string | null> {
+	const [row] = await db
+		.select({ address: santaMember.address })
+		.from(santaMember)
+		.where(and(eq(santaMember.userId, userId), sql`${santaMember.santaId} <> ${exceptSantaId}`, sql`${santaMember.address} is not null`))
+		.orderBy(desc(santaMember.joinedAt))
+		.limit(1);
+	return row?.address ?? null;
+}
+
+export async function setAddress(santaId: string, userId: string, address: string | null) {
+	await db
+		.update(santaMember)
+		.set({ address })
+		.where(and(eq(santaMember.santaId, santaId), eq(santaMember.userId, userId)));
 }
 
 export interface SantaSummary {

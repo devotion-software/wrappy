@@ -2,7 +2,14 @@
 	import { page } from '$app/state';
 	import { CURRENCIES, DEFAULT_CURRENCY } from '#lib/format';
 	interface Props {
-		values?: { name?: string; description?: string | null; priceLimit?: string | null; currency?: string; exchangeDate?: string | null };
+		values?: {
+			name?: string;
+			description?: string | null;
+			priceLimit?: string | null;
+			currency?: string;
+			exchangeDate?: string | null;
+			requireAddress?: boolean;
+		};
 	}
 	let { values = {} }: Props = $props();
 	// New ones start in the currency set on the account page.
@@ -35,8 +42,35 @@
 	<label for="exchangeDate">Gift swap date <span class="opt">(optional)</span></label>
 	<input id="exchangeDate" name="exchangeDate" type="date" class="line-input date" value={values.exchangeDate ?? ''} />
 </div>
+<div>
+	<label class="check">
+		<input type="checkbox" name="requireAddress" checked={values.requireAddress ?? false} aria-describedby="requireAddress-hint" />
+		<span>Ask everyone for their address</span>
+	</label>
+	<p id="requireAddress-hint" class="hint">For posting presents. Only the person who draws them sees it, and names can't be drawn until everyone has given one.</p>
+</div>
 
 <style>
+	.check {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		min-height: 44px;
+		font-size: 15px;
+		cursor: pointer;
+	}
+	.check input {
+		width: 18px;
+		height: 18px;
+		margin: 0;
+		accent-color: var(--gold);
+	}
+	.hint {
+		margin: 0 0 0 28px;
+		font-size: 13px;
+		line-height: 1.45;
+		color: var(--muted);
+	}
 	.opt {
 		font-weight: 400;
 		color: var(--muted);

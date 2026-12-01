@@ -9,7 +9,8 @@
 	import Icon from '#lib/components/ui/Icon.svelte';
 	import SantaFields from '#lib/components/SantaFields.svelte';
 	import SantaThread from '#lib/components/SantaThread.svelte';
-	import { formatDate, formatPrice, plural, tiltFor } from '#lib/format';
+	import SantaAddressField from '#lib/components/SantaAddressField.svelte';
+	import { formatDate, formatPrice, listNames, plural, tiltFor } from '#lib/format';
 	import { pop } from '#lib/motion';
 
 	let { data, form } = $props();
@@ -29,6 +30,19 @@
 		}
 	}
 	let editing = $state(false);
+	let changingAddress = $state(false);
+	const needsAddress = $derived(!!(s.requireAddress && data.me && !data.me.address));
+	const missingNames = $derived(
+		data.organiser ? data.members.filter((m) => data.organiser!.missingAddress.includes(m.id)).map((m) => m.name) : []
+	);
+	const addressEnhance = () => {
+		busy = true;
+		return async ({ result, update }: { result: { type: string }; update: (o?: { reset?: boolean }) => Promise<void> }) => {
+			await update({ reset: false });
+			if (result.type === 'success') changingAddress = false;
+			busy = false;
+		};
+	};
 	let busy = $state(false);
 	const busyEnhance = () => {
 		busy = true;
@@ -72,6 +86,16 @@
 					<StickyNote tilt={-0.6} padding="24px 26px">
 						<p class="hand big">You're buying for {data.recipient.name}</p>
 						<p class="copy">Only you can see this.{s.budget ? ` Keep it to ${s.budget}.` : ''}</p>
+						{#if s.requireAddress}
+							<div class="address-block">
+								<p class="fact-label">Send it to</p>
+								{#if data.recipient.address}
+									<p class="write address">{data.recipient.address}</p>
+								{:else}
+									<p class="copy">{data.recipient.name} hasn't added an address yet. Check back soon.</p>
+								{/if}
+							</div>
+						{/if}
 						{#if data.recipient.listId}
 							<a href="/lists/{data.recipient.listId}" class="btn btn-dark btn-md"
 								>See {data.recipient.name}'s list<Icon name="arrow-right" size={16} strokeWidth={2} /></a
@@ -85,6 +109,26 @@
 				<div class="note-wrap">
 					<StickyNote tilt={drawn ? 0.5 : -0.5} padding="24px 26px">
 						<p class="hand big">{drawn ? 'Your Santa list' : "You're in!"}</p>
+						{#if s.requireAddress}
+							<div class="address-block">
+								{#if data.me.address && !changingAddress}
+									<p class="fact-label">Your Santa will post to</p>
+									<p class="write address">{data.me.address}</p>
+									<button class="btn btn-text small" onclick={() => (changingAddress = true)}>Change address</button>
+								{:else}
+									{#if needsAddress}<p class="copy">This Secret Santa needs your postal address before names can be drawn.</p>{/if}
+									<form method="POST" action="?/saveAddress" class="address-form" use:enhance={addressEnhance}>
+										<SantaAddressField value={data.me.address ?? data.me.suggestedAddress} />
+										{#if form?.addressError}<p class="field-error" role="alert">{form.addressError}</p>{/if}
+										<div class="note-actions">
+											<button class="btn btn-dark" disabled={busy}>Save address</button>
+											{#if data.me.address}<button type="button" class="btn btn-text" onclick={() => (changingAddress = false)}>Cancel</button>{/if}
+										</div>
+									</form>
+								{/if}
+								{#if form?.addressSaved}<p class="sr-only" role="status">Address saved</p>{/if}
+							</div>
+						{/if}
 						<p class="copy">
 							{#if !data.wishes.length}
 								You can add items to your wish list below
@@ -148,9 +192,12 @@
 								busyEnhance
 							)}
 						>
-							<button class="btn btn-dark btn-lg" disabled={busy || data.members.length < 3 || !app.ready}><Icon name="shuffle" strokeWidth={2} />Draw names</button>
+							<button class="btn btn-dark btn-lg" disabled={busy || data.members.length < 3 || missingNames.length > 0 || !app.ready}
+								><Icon name="shuffle" strokeWidth={2} />Draw names</button
+							>
 						</form>
-						{#if data.members.length < 3}<p class="meta">You need at least 3 people to draw names.</p>{/if}
+						{#if data.members.length < 3}<p class="meta">You need at least 3 people to draw names.</p>
+						{:else if missingNames.length}<p class="meta">Still waiting for an address from {listNames(missingNames)}.</p>{/if}
 						{#if form?.drawError}<p class="field-error" role="alert">{form.drawError}</p>{/if}
 					{:else}
 						<p class="meta">Names were drawn and everyone has been emailed their match.</p>
@@ -233,6 +280,7 @@
 						<div class="person">
 							<Checkbox checked size={20} tilt={tiltFor(m.id)} />
 							<span class="write">{m.name}</span>
+							{#if data.organiser?.missingAddress.includes(m.id)}<span class="meta">no address yet</span>{/if}
 							{#if data.isOrganiser && !drawn && m.id !== data.user?.id}
 								<form
 									method="POST"
@@ -369,6 +417,27 @@
 		font-size: 15px;
 		line-height: 1.5;
 		color: var(--ink2);
+	}
+	.address-block {
+		margin: 4px 0 16px;
+		padding: 12px 0;
+		border-top: 1px solid var(--line);
+		border-bottom: 1px solid var(--line);
+	}
+	.address-block .copy {
+		margin: 0 0 8px;
+	}
+	.address {
+		margin: 4px 0 0;
+		font-size: 21px;
+		line-height: 1.35;
+		white-space: pre-line;
+		overflow-wrap: anywhere;
+	}
+	.address-form {
+		display: flex;
+		flex-direction: column;
+		gap: 4px;
 	}
 	.wishes {
 		display: flex;

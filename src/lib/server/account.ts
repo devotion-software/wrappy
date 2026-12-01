@@ -194,7 +194,7 @@ export async function exportAccount(userId: string, origin: string) {
 			.innerJoin(friendGroup, eq(friendGroup.id, friendGroupMember.groupId))
 			.where(eq(friendGroupMember.userId, userId)),
 		db
-			.select({ santa, assignedTo: user.name })
+			.select({ santa, assignedTo: user.name, address: santaMember.address })
 			.from(santaMember)
 			.innerJoin(santa, eq(santa.id, santaMember.santaId))
 			.leftJoin(user, eq(user.id, santaMember.assignedToId))
@@ -260,12 +260,13 @@ export async function exportAccount(userId: string, origin: string) {
 		},
 		peopleNotOnWrappy: contacts.map((c) => ({ name: c.name, thanked: thanked.some((t) => t.personId === c.id) })),
 		groups: groups.map((g) => ({ name: g.name, runByMe: g.ownerId === userId })),
-		secretSantas: santas.map(({ santa: s, assignedTo }) => ({
+		secretSantas: santas.map(({ santa: s, assignedTo, address }) => ({
 			name: s.name,
 			organisedByMe: s.ownerId === userId,
 			date: s.exchangeDate,
 			drawn: s.status === 'drawn',
-			buyingFor: assignedTo
+			buyingFor: assignedTo,
+			myAddress: address
 		})),
 		// Messages with your Santa never say who they are; messages to the person you're buying for do.
 		santaMessages: messages.map((m) => ({

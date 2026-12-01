@@ -502,6 +502,8 @@ export const santa = mysqlTable(
 		exchangeDate: date('exchange_date', { mode: 'string' }),
 		joinToken: varchar('join_token', { length: 40 }).notNull().unique(),
 		status: mysqlEnum('status', ['open', 'drawn']).default('open').notNull(),
+		// Everyone must give a postal address before names can be drawn; their Santa sees it.
+		requireAddress: boolean('require_address').default(false).notNull(),
 		drawnAt: timestamp('drawn_at', { fsp: 3 }),
 		createdAt: created()
 	},
@@ -521,6 +523,8 @@ export const santaMember = mysqlTable(
 		listId: id('list_id').references(() => list.id, { onDelete: 'set null' }),
 		// Who this member is buying for. Private to this member.
 		assignedToId: userRef('assigned_to_id').references(() => user.id, { onDelete: 'set null' }),
+		// Postal address for this exchange. Only ever shown to whoever draws this member.
+		address: text('address'),
 		joinedAt: timestamp('joined_at', { fsp: 3 }).defaultNow().notNull()
 	},
 	(t) => [primaryKey({ columns: [t.santaId, t.userId] }), index('santa_member_user_idx').on(t.userId)]

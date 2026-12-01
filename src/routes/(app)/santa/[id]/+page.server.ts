@@ -2,8 +2,8 @@ import { error, fail, redirect } from '@sveltejs/kit';
 import { and, asc, eq, isNull } from 'drizzle-orm';
 import { db } from '#lib/server/db';
 import { item, itemList, list, santa, santaExclusion, user } from '#lib/server/db/schema';
-import { exclusionsOf, getSanta, joinSanta, leaveSanta, membersOf, runDraw, type SantaRow } from '#lib/server/santa';
-import { parseSantaForm } from '#lib/server/santaForm';
+import { exclusionsOf, getSanta, joinSanta, lastAddress, leaveSanta, membersOf, runDraw, setAddress, type SantaRow } from '#lib/server/santa';
+import { parseAddress, parseSantaForm } from '#lib/server/santaForm';
 import { addItemToList } from '#lib/server/lists';
 import { santaPriceProblem } from '#lib/server/items';
 import { formatPrice } from '#lib/format';
@@ -67,19 +67,32 @@ export const load: PageServerLoad = async (event) => {
 			currency: s.currency,
 			exchangeDate: s.exchangeDate,
 			status: s.status,
-			drawnAt: s.drawnAt
+			drawnAt: s.drawnAt,
+			requireAddress: s.requireAddress
 		},
 		organiserName: organiser?.name ?? '',
 		isOrganiser,
 		// Assignments are private: never send other members' matches to the browser.
 		members: members.map((m) => ({ id: m.userId, name: m.name })),
-		me: mine ? { listId: mine.listId } : null,
-		recipient: recipient ? { name: recipient.name, listId: recipient.listId } : null,
+		me: mine
+			? {
+					listId: mine.listId,
+					address: mine.address,
+					// Pre-fill from another exchange when they haven't given one here yet.
+					suggestedAddress: s.requireAddress && !mine.address ? await lastAddress(me.id, s.id) : null
+				}
+			: null,
+		// The address is only for whoever drew them, and only when the exchange asks for one.
+		recipient: recipient
+			? { name: recipient.name, listId: recipient.listId, address: s.requireAddress ? recipient.address : null }
+			: null,
 		wishes,
 		threads,
 		organiser: isOrganiser
 			? {
 					joinToken: s.joinToken,
+					// Names only: the organiser never sees anyone's address.
+					missingAddress: s.requireAddress ? members.filter((m) => !m.address).map((m) => m.userId) : [],
 					// Pairs are stored in id order; show the names alphabetically so the order is predictable.
 					exclusions: (await exclusionsOf(s.id)).map((e) => {
 						const [aName, bName] = [byId.get(e.userA) ?? '?', byId.get(e.userB) ?? '?'].sort((x, y) =>
@@ -191,6 +204,16 @@ export const actions: Actions = {
 		const { me, s } = await context(event);
 		await joinSanta(s, me.id);
 		return { joined: true };
+	},
+
+	saveAddress: async (event) => {
+		const { me, s, mine } = await context(event);
+		if (!mine) error(403, "You're not taking part in this one.");
+		const parsed = parseAddress((await event.request.formData()).get('address'));
+		if ('error' in parsed) return fail(400, { addressError: parsed.error });
+		if (!parsed.address && s.requireAddress) return fail(400, { addressError: 'Enter your address so your Santa knows where to send it.' });
+		await setAddress(s.id, me.id, parsed.address);
+		return { addressSaved: true };
 	},
 
 	leave: needsConfirming(async (event) => {

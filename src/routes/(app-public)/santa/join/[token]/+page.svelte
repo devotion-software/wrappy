@@ -1,9 +1,10 @@
 <script lang="ts">
 	import Sheet from '#lib/components/ui/Sheet.svelte';
 	import Checkbox from '#lib/components/ui/Checkbox.svelte';
+	import SantaAddressField from '#lib/components/SantaAddressField.svelte';
 	import { formatDate, plural, tiltFor } from '#lib/format';
 
-	let { data } = $props();
+	let { data, form } = $props();
 	const s = $derived(data.santa);
 </script>
 
@@ -25,6 +26,16 @@
 				<p class="copy closed">Names have already been drawn for this one, so it's closed to new people.</p>
 			{:else}
 				<form method="POST" class="actions">
+					{#if s.requireAddress}
+						{#if data.user}
+							<div class="address">
+								<SantaAddressField value={form?.address ?? data.suggestedAddress} label="Your address for posting presents" />
+								{#if form?.error}<p class="field-error" role="alert">{form.error}</p>{/if}
+							</div>
+						{:else}
+							<p class="copy address">You'll be asked for your postal address, so your Santa can send your present.</p>
+						{/if}
+					{/if}
 					<button class="btn btn-primary btn-lg">{data.user ? 'Count me in' : 'Log in to join'}</button>
 					<a href={data.user ? '/lists' : '/'} class="decline">I can't make it this year</a>
 				</form>
@@ -105,6 +116,10 @@
 		flex-wrap: wrap;
 		align-items: center;
 		gap: 12px 20px;
+	}
+	.address {
+		flex: 1 0 100%;
+		margin: 0;
 	}
 	.decline {
 		font-size: 15px;
