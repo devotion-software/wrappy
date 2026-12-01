@@ -10,6 +10,10 @@ declare global {
 			user: User | null;
 			session: Session | null;
 		}
+		interface PageData {
+			/** Which main-menu section to light up, when the URL alone would pick the wrong one (e.g. '/santa'). */
+			nav?: string;
+		}
 	}
 }
 

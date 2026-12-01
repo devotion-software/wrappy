@@ -4,14 +4,19 @@
 	import ItemFields from '#lib/components/ItemFields.svelte';
 
 	let { data, form } = $props();
+	const back = $derived(
+		data.target?.santa
+			? { href: `/santa/${data.target.santa.id}`, label: data.target.santa.name }
+			: data.target
+				? { href: `/lists/${data.target.id}`, label: data.target.title }
+				: { href: '/items', label: 'All my items' }
+	);
 </script>
 
 <svelte:head><title>New item — Wrappy</title></svelte:head>
 
 <main class="container page">
-	<a href={data.target ? `/lists/${data.target.id}` : '/items'} class="back"
-		><Icon name="arrow-left" size={16} strokeWidth={2} />{data.target?.title ?? 'All my items'}</a
-	>
+	<a href={back.href} class="back"><Icon name="arrow-left" size={16} strokeWidth={2} />{back.label}</a>
 	<Sheet tape margin={50} padding="40px 36px 32px 72px" class="sheet">
 		<h1 class="hand">New item</h1>
 		{#if data.target?.santaLimit}

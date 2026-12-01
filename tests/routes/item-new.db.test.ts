@@ -11,20 +11,21 @@ const myItems = (userId: string) => db.select().from(item).where(eq(item.ownerId
 describe('/items/new load', () => {
 	it('has no target without ?list=', async () => {
 		const me = await createUser();
-		expect(await ok(() => load(fakeEvent({ user: me, path: '/items/new' })))).toEqual({ target: null });
+		expect(await ok(() => load(fakeEvent({ user: me, path: '/items/new' })))).toEqual({ target: null, nav: undefined });
 	});
 
 	it('targets my own list', async () => {
 		const me = await createUser();
 		const l = await createList(me, { title: 'Birthday' });
 		const data = await ok<any>(() => load(fakeEvent({ user: me, path: `/items/new?list=${l.id}` })));
-		expect(data.target).toEqual({ id: l.id, title: 'Birthday', santaLimit: null, currency: null });
+		expect(data.target).toEqual({ id: l.id, title: 'Birthday', santaLimit: null, currency: null, santa: null });
+		expect(data.nav).toBeUndefined();
 	});
 
 	it('ignores someone else’s list', async () => {
 		const me = await createUser();
 		const l = await createList(await createUser());
-		expect(await ok(() => load(fakeEvent({ user: me, path: `/items/new?list=${l.id}` })))).toEqual({ target: null });
+		expect(await ok(() => load(fakeEvent({ user: me, path: `/items/new?list=${l.id}` })))).toEqual({ target: null, nav: undefined });
 	});
 
 	it('shows the Secret Santa budget for a Santa list', async () => {
@@ -33,7 +34,8 @@ describe('/items/new load', () => {
 		const s = await createSanta(org, { priceLimit: '20.00', currency: 'EUR' });
 		const l = await addSantaMember(s, me);
 		const data = await ok<any>(() => load(fakeEvent({ user: me, path: `/items/new?list=${l.id}` })));
-		expect(data.target).toMatchObject({ id: l.id, santaLimit: '€20', currency: 'EUR' });
+		expect(data.target).toMatchObject({ id: l.id, santaLimit: '€20', currency: 'EUR', santa: { id: s.id, name: s.name } });
+		expect(data.nav).toBe('/santa');
 	});
 });
 

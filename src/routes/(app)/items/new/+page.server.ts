@@ -9,7 +9,7 @@ import type { Actions, PageServerLoad } from './$types';
 async function targetList(userId: string, listId: string | null) {
 	if (!listId) return null;
 	const [l] = await db
-		.select({ id: list.id, title: list.title, santaId: list.santaId, limit: santa.priceLimit, currency: santa.currency })
+		.select({ id: list.id, title: list.title, santaId: list.santaId, santaName: santa.name, limit: santa.priceLimit, currency: santa.currency })
 		.from(list)
 		.leftJoin(santa, eq(santa.id, list.santaId))
 		.where(and(eq(list.id, listId), eq(list.ownerId, userId)))
@@ -21,8 +21,17 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 	const l = await targetList(locals.user!.id, url.searchParams.get('list'));
 	return {
 		target: l
-			? { id: l.id, title: l.title, santaLimit: l.santaId ? formatPrice(l.limit, l.currency ?? 'GBP') : null, currency: l.currency }
-			: null
+			? {
+					id: l.id,
+					title: l.title,
+					santaLimit: l.santaId ? formatPrice(l.limit, l.currency ?? 'GBP') : null,
+					currency: l.currency,
+					// A Santa list's New item button lives on the Secret Santa page, so that's where back goes.
+					santa: l.santaId ? { id: l.santaId, name: l.santaName ?? 'Secret Santa' } : null
+				}
+			: null,
+		// Keep "Secret Santa" lit in the menu when adding to a Santa list.
+		nav: l?.santaId ? '/santa' : undefined
 	};
 };
 

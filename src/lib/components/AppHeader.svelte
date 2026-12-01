@@ -19,7 +19,9 @@
 		{ href: '/santa', label: 'Secret Santa', match: ['/santa'] },
 		{ href: '/friends', label: 'Friends', match: ['/friends', '/u/', '/groups'] }
 	];
-	const current = (match: string[]) => match.some((m) => page.url.pathname.startsWith(m));
+	// A page can say which section it belongs to (page data `nav`), e.g. adding an item from a Secret Santa.
+	const current = (n: (typeof nav)[number]) =>
+		page.data.nav ? page.data.nav === n.href : n.match.some((m) => page.url.pathname.startsWith(m));
 </script>
 
 <header>
@@ -29,7 +31,7 @@
 				<Logo href="/lists" size="sm" />
 				<nav aria-label="Main">
 					{#each nav as n (n.href)}
-						<a href={n.href} aria-current={current(n.match) ? 'page' : undefined}>{n.label}</a>
+						<a href={n.href} aria-current={current(n) ? 'page' : undefined}>{n.label}</a>
 					{/each}
 				</nav>
 			</div>
