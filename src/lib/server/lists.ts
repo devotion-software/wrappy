@@ -89,7 +89,8 @@ export async function loadListItems(l: ListRow, viewerId: string | null): Promis
 	const isOwner = viewerId === l.ownerId;
 	const opened = isOwner ? await openedOccasions(claims.map((c) => c.occasionId)) : new Set<string>();
 	const [canSee, santaGifts] = isOwner
-		? [new Set<string>(), new Set<string>()]
+		? // The owner never sees their Secret Santa's claims, even after "received from": it would name their Santa.
+			[new Set<string>(), await santaGiftClaims(l.ownerId, claims)]
 		: await Promise.all([
 				usersWhoCanSee(l, claims.map((c) => c.userId)),
 				// On the Santa list itself only the owner and their Santa can look, so nothing to hide there.
@@ -98,7 +99,10 @@ export async function loadListItems(l: ListRow, viewerId: string | null): Promis
 
 	const imgBy = group(images, (i) => i.itemId);
 	const linkBy = group(links, (i) => i.itemId);
-	const claimBy = group(claims, (c) => c.itemId);
+	const claimBy = group(
+		isOwner ? claims.filter((c) => !santaGifts.has(`${c.itemId}:${c.userId}`)) : claims,
+		(c) => c.itemId
+	);
 	const suggBy = new Map(suggestions.map((s) => [s.itemId, s]));
 
 	return rows.map(({ item: it }) => {

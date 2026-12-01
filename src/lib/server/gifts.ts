@@ -17,6 +17,7 @@ import {
 import { revealedToOwner } from './claimView';
 import { occasionNames, openedOccasions } from './occasions';
 import { knownPeople } from './lists';
+import { santaGiftClaims } from './access';
 import { newId } from './ids';
 import { imageUrl } from '#lib/images';
 
@@ -114,12 +115,17 @@ export async function allReceived(
 	]);
 
 	const revealedSet = new Set(revealed);
+	// Presents from the owner's Secret Santa are never revealed, not even by "received from" or a
+	// reassignment: they would name who drew them.
+	const santaGifts = await santaGiftClaims(ownerId, bought.map((b) => ({ itemId: b.itemId, userId: b.claimerId })));
 	const occasionIds = [...bought.map((b) => b.occasionId), ...extras.map((e) => e.occasionId)];
 	const [opened, names] = await Promise.all([openedOccasions(occasionIds), occasionNames(occasionIds)]);
 	const key = (g: { itemId: string; claimerId: string }) => `${g.itemId}:${g.claimerId}`;
 	const attrBy = new Map(attributions.map((a) => [key(a), (a.giverId ?? a.contactId)!]));
 	const visible = bought.filter(
-		(b) => revealedToOwner({ userId: b.claimerId, occasionId: b.occasionId }, revealedSet, opened) || attrBy.has(key(b))
+		(b) =>
+			!santaGifts.has(key(b)) &&
+			(revealedToOwner({ userId: b.claimerId, occasionId: b.occasionId }, revealedSet, opened) || attrBy.has(key(b)))
 	);
 
 	const ids = visible.map((g) => g.itemId);

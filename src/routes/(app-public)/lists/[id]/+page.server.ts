@@ -88,12 +88,15 @@ export const load: PageServerLoad = async ({ params, locals, cookies, url }) => 
 			.leftJoin(friendGroup, eq(friendGroup.id, listShare.groupId))
 			.where(eq(listShare.listId, l.id))
 			.orderBy(asc(listShare.createdAt)),
-		db
-			.select({ id: user.id, name: user.name })
-			.from(listViewer)
-			.innerJoin(user, eq(user.id, listViewer.userId))
-			.where(eq(listViewer.listId, l.id))
-			.orderBy(desc(listViewer.lastViewedAt)),
+		// A Secret Santa list's only viewer is the owner's Santa: never say who opened it.
+		l.santaId
+			? []
+			: db
+					.select({ id: user.id, name: user.name })
+					.from(listViewer)
+					.innerJoin(user, eq(user.id, listViewer.userId))
+					.where(eq(listViewer.listId, l.id))
+					.orderBy(desc(listViewer.lastViewedAt)),
 		db
 			.select({ id: item.id, title: item.title, price: item.price, currency: item.currency })
 			.from(item)
