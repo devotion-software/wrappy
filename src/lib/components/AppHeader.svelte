@@ -61,6 +61,11 @@
 	header {
 		background: var(--paper);
 		border-bottom: 1px solid var(--line);
+		/* view-transition-name makes the header its own stacking context, so the
+		   account menu's z-index only counts inside it; lift the whole header
+		   above transformed (tilted) cards further down the page. */
+		position: relative;
+		z-index: 30;
 		/* Own view-transition layer, so it stays still while the page below cross-fades. */
 		view-transition-name: site-header;
 	}
