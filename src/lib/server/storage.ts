@@ -12,6 +12,8 @@ const BUCKET = process.env.R2_BUCKET || 'wrappy';
 export const usingR2 = Boolean(ACCOUNT_ID && ACCESS_KEY_ID && SECRET_ACCESS_KEY);
 
 const ENDPOINT = `https://${ACCOUNT_ID}.r2.cloudflarestorage.com`;
+/** Where presigned R2 URLs point; the only external origin we redirect to. */
+export const R2_ORIGIN = ENDPOINT;
 const LOCAL_DIR = path.resolve('.uploads');
 
 let client: AwsClient | null = null;

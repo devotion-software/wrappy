@@ -1,5 +1,5 @@
 import { error, redirect } from '@sveltejs/kit';
-import { presignGet, readLocal, usingR2 } from '#lib/server/storage';
+import { presignGet, R2_ORIGIN, readLocal, usingR2 } from '#lib/server/storage';
 import type { RequestHandler } from './$types';
 
 // Only our own generated keys: items/<itemId>/<imageId>-(thumb|large).webp
@@ -11,7 +11,8 @@ export const GET: RequestHandler = async ({ params, setHeaders }) => {
 
 	if (usingR2) {
 		setHeaders({ 'cache-control': 'private, max-age=3000' });
-		redirect(302, await presignGet(key, 3600));
+		// SvelteKit refuses external redirects unless allowed: allow only our R2 bucket's origin.
+		redirect(302, await presignGet(key, 3600), { external: [R2_ORIGIN] });
 	}
 	try {
 		const body = await readLocal(key);
