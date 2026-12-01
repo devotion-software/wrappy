@@ -1,0 +1,1 @@
+ALTER TABLE `verification` MODIFY COLUMN `id` varchar(64) NOT NULL;

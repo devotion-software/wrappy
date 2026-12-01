@@ -75,7 +75,9 @@ export const account = mysqlTable(
 export const verification = mysqlTable(
   "verification",
   {
-    id: varchar("id", { length: 36 }).primaryKey(),
+    // 64, not 36: better-auth writes 43-char deterministic ids here (e.g. the lock taken when an
+    // unverified account — like one made by a Secret Santa organiser — first signs in).
+    id: varchar("id", { length: 64 }).primaryKey(),
     identifier: varchar("identifier", { length: 255 }).notNull(),
     value: text("value").notNull(),
     expiresAt: timestamp("expires_at", { fsp: 3 }).notNull(),
