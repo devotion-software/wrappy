@@ -108,6 +108,9 @@ test.describe('claiming gifts without spoiling the surprise', () => {
 		const owner = await listWithLink(browser, ['Candles']);
 		// Set how many from the item page.
 		await row(owner.page, 'Candles').getByRole('link', { name: 'Edit Candles' }).click();
+		// Typed before the page's scripts load, the number is reset to 1 when they do.
+		await expect(owner.page).toHaveURL(/\/items\//);
+		await waitForApp(owner.page);
 		await owner.page.getByLabel('How many?').fill('2');
 		await owner.page.getByRole('button', { name: 'Save details' }).click();
 		await expect(owner.page.getByText('Saved.')).toBeVisible();
