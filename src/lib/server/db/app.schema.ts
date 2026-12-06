@@ -182,9 +182,10 @@ export const listShare = mysqlTable(
 			.references(() => list.id, { onDelete: 'cascade' }),
 		email: varchar('email', { length: 255 }).notNull(),
 		userId: userRef('user_id').references(() => user.id, { onDelete: 'cascade' }),
-		// Set when the invite came from sharing with a group. The sharer didn't type this email, so
-		// the share panel shows the person's name, never their address.
-		groupId: id('group_id').references(() => friendGroup.id, { onDelete: 'set null' }),
+		// Set when the access comes from the list being shared with a group (see listGroupShare). The
+		// sharer didn't type this email, so the share panel shows the person's name, never their
+		// address. The row goes when they leave the group or the group stops having the list.
+		groupId: id('group_id').references(() => friendGroup.id, { onDelete: 'cascade' }),
 		createdAt: created()
 	},
 	(t) => [
@@ -484,6 +485,25 @@ export const friendGroupMember = mysqlTable(
 		joinedAt: timestamp('joined_at', { fsp: 3 }).defaultNow().notNull()
 	},
 	(t) => [primaryKey({ columns: [t.groupId, t.userId] }), index('friend_group_member_user_idx').on(t.userId)]
+);
+
+/**
+ * A list shared with a whole group: everyone in it can see the list, including people who join
+ * later. Access is still checked through list_share: each member gets a row tagged with the
+ * group, added when they join and removed when they leave (see groups.ts).
+ */
+export const listGroupShare = mysqlTable(
+	'list_group_share',
+	{
+		listId: id('list_id')
+			.notNull()
+			.references(() => list.id, { onDelete: 'cascade' }),
+		groupId: id('group_id')
+			.notNull()
+			.references(() => friendGroup.id, { onDelete: 'cascade' }),
+		createdAt: created()
+	},
+	(t) => [primaryKey({ columns: [t.listId, t.groupId] }), index('list_group_share_group_idx').on(t.groupId)]
 );
 
 /**

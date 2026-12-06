@@ -832,14 +832,35 @@ describe('share with a group', () => {
 		expect(await act('shareGroup', owner, l, { groupId: g.id })).toEqual({ kind: 'ok', data: { sharedGroup: 0 } });
 
 		const data = await ok<any>(() => (load as any)(fakeEvent({ user: owner, params: { id: l.id } })));
-		expect(data.owned.groups).toEqual([{ id: g.id, name: 'Family', members: 2 }]);
-		expect(data.owned.shares).toEqual([
-			expect.objectContaining({ email: 'typed@example.test', name: null, groupName: null }),
-			expect.objectContaining({ email: null, name: 'Sam', groupName: 'Family' })
-		]);
+		// Already shared, so it isn't offered again.
+		expect(data.owned.groups).toEqual([]);
+		expect(data.owned.shares).toEqual([expect.objectContaining({ email: 'typed@example.test', name: null })]);
+		expect(data.owned.sharedGroups).toEqual([{ id: g.id, name: 'Family', people: ['Sam'] }]);
 		expect(JSON.stringify(data)).not.toContain(sam.email);
 		// Sam can now open it.
 		expect(await outcome(() => (load as any)(fakeEvent({ user: sam, params: { id: l.id } })))).toMatchObject({ kind: 'ok' });
+	});
+
+	it('lets people who join the group later see it, until the owner stops sharing with the group', async () => {
+		const { joinGroup } = await import('#lib/server/groups');
+		const owner = await createUser();
+		const l = await createList(owner);
+		const { g, sam } = await familyOf(owner);
+		await act('shareGroup', owner, l, { groupId: g.id });
+		const zoe = await createUser({ name: 'Zoe' });
+		const open = (u: U) => outcome(() => (load as any)(fakeEvent({ user: u, params: { id: l.id } })));
+		expect(await open(zoe)).toMatchObject({ kind: 'error', status: 404 });
+		await joinGroup(g, zoe.id);
+		expect(await open(zoe)).toMatchObject({ kind: 'ok' });
+		const data = await ok<any>(() => (load as any)(fakeEvent({ user: owner, params: { id: l.id } })));
+		expect(data.owned.sharedGroups).toEqual([{ id: g.id, name: 'Family', people: ['Sam', 'Zoe'] }]);
+
+		expect(await act('unshareGroup', owner, l, { groupId: g.id })).toMatchObject({ kind: 'ok' });
+		expect(await open(zoe)).toMatchObject({ kind: 'error', status: 404 });
+		expect(await open(sam)).toMatchObject({ kind: 'error', status: 404 });
+		const after = await ok<any>(() => (load as any)(fakeEvent({ user: owner, params: { id: l.id } })));
+		expect(after.owned.sharedGroups).toEqual([]);
+		expect(after.owned.groups).toEqual([{ id: g.id, name: 'Family', members: 3 }]);
 	});
 
 	it("needs a group you're in, on your own non-Santa list", async () => {

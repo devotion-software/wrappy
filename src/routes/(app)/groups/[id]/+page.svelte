@@ -77,7 +77,7 @@
 						</span>
 						{#if m.username && m.id !== me}<a class="btn btn-text" href="/u/{m.username}">Lists</a>{/if}
 						{#if data.isOwner && m.id !== me}
-							<form method="POST" action="?/remove" use:enhance={confirmFirst(`Remove ${m.name} from ${g.name}?`)}>
+							<form method="POST" action="?/remove" use:enhance={confirmFirst(`Remove ${m.name} from ${g.name}? They'll no longer see lists shared with the group.`)}>
 								<input type="hidden" name="userId" value={m.id} />
 								<button class="btn btn-icon" aria-label="Remove {m.name}" disabled={busy || !app.ready}><Icon name="trash" size={16} /></button>
 							</form>
@@ -125,13 +125,13 @@
 					use:enhance={confirmFirst(
 						data.members.length === 1
 							? `Leave ${g.name}? You're the only one in it, so it will be deleted.`
-							: `Leave ${g.name}?${data.isOwner ? ' Someone else in it will take over running it.' : ''}`
+							: `Leave ${g.name}? You'll no longer see lists shared with the group.${data.isOwner ? ' Someone else in it will take over running it.' : ''}`
 					)}
 				>
 					<button class="btn btn-text" disabled={busy || !app.ready}>Leave group</button>
 				</form>
 				{#if data.isOwner}
-					<form method="POST" action="?/delete" use:enhance={confirmFirst(`Delete ${g.name} for everyone? Lists already shared stay shared.`)}>
+					<form method="POST" action="?/delete" use:enhance={confirmFirst(`Delete ${g.name} for everyone? People will lose the lists that were shared with the group.`)}>
 						<button class="btn btn-text" disabled={busy || !app.ready}>Delete group</button>
 					</form>
 				{/if}

@@ -10,14 +10,18 @@
 	interface Props {
 		visibility: 'public' | 'private';
 		shareToken: string | null;
-		shares: { id: string; email: string | null; name: string | null; groupName?: string | null }[];
+		shares: { id: string; email: string | null; name: string | null }[];
+		sharedGroups?: { id: string; name: string; people: string[] }[];
 		groups?: { id: string; name: string; members: number }[];
 		sharedGroup?: number | null;
 		viewers: { id: string; name: string }[];
 		ownerUsername: string | null;
 		shareError?: string | null;
 	}
-	let { visibility, shareToken, shares, viewers, ownerUsername, shareError = null, groups = [], sharedGroup = null }: Props = $props();
+	let { visibility, shareToken, shares, viewers, ownerUsername, shareError = null, sharedGroups = [], groups = [], sharedGroup = null }: Props = $props();
+
+	const names = (people: string[]) =>
+		people.length <= 3 ? people.join(', ') : `${people.slice(0, 2).join(', ')} and ${people.length - 2} more`;
 
 	const link = $derived(shareToken ? `${page.url.origin}/s/${shareToken}` : '');
 	let copied = $state(false);
@@ -80,29 +84,48 @@
 		<form method="POST" action="?/shareGroup" class="invite" use:enhance>
 			<label for="share-group" class="label">Share with a group</label>
 			<div class="invite-row">
-				<select id="share-group" name="groupId" class="line-input select" required>
+				<select id="share-group" name="groupId" class="line-input select" required aria-describedby="share-group-help">
 					{#each groups as g (g.id)}<option value={g.id}>{g.name} ({plural(g.members, 'person', 'people')})</option>{/each}
 				</select>
 				<button class="btn btn-dark btn-md">Share</button>
 			</div>
-			{#if sharedGroup !== null}
-				<p class="meta small" role="status">
-					{sharedGroup ? `Invited ${plural(sharedGroup, 'more person', 'more people')}.` : 'Everyone in that group already has it.'}
-				</p>
-			{/if}
+			<p id="share-group-help" class="meta small">Everyone in the group can see it, including people who join later.</p>
 		</form>
-	{:else}
+	{:else if !sharedGroups.length}
 		<p class="meta small">Share with lots of people at once by making a <a href="/friends#groups">group</a>.</p>
 	{/if}
+	{#if sharedGroup !== null}
+		<p class="meta small" role="status">
+			Shared with the group{sharedGroup ? `, and invited ${plural(sharedGroup, 'person', 'people')}` : ''}. Anyone who joins it later can see this list too.
+		</p>
+	{/if}
 
+	{#if sharedGroups.length || shares.length}
+		<h3 class="label invites-h">Invited</h3>
+	{/if}
+	{#if sharedGroups.length}
+		<ul class="shares">
+			{#each sharedGroups as g (g.id)}
+				<li>
+					<span class="who">
+						<span class="write"><Icon name="users" size={16} /> {g.name}</span>
+						<span class="meta">Everyone in the group, now and anyone who joins later</span>
+						{#if g.people.length}<span class="meta">{names(g.people)}</span>{/if}
+					</span>
+					<form method="POST" action="?/unshareGroup" use:enhance>
+						<input type="hidden" name="groupId" value={g.id} />
+						<button class="btn btn-text" aria-label="Stop sharing with {g.name}">Remove</button>
+					</form>
+				</li>
+			{/each}
+		</ul>
+	{/if}
 	{#if shares.length}
 		<ul class="shares">
 			{#each shares as s (s.id)}
 				<li>
 					<span class="who"
-						><span class="write">{s.name || s.email}</span>{#if s.name && (s.email || s.groupName)}<span class="meta"
-								>{[s.email, s.groupName ? `from ${s.groupName}` : null].filter(Boolean).join(' · ')}</span
-							>{/if}</span
+						><span class="write">{s.name || s.email}</span>{#if s.name && s.email}<span class="meta">{s.email}</span>{/if}</span
 					>
 					<form method="POST" action="?/unshare" use:enhance>
 						<input type="hidden" name="shareId" value={s.id} />
@@ -206,6 +229,12 @@
 	.who .write {
 		font-size: 19px;
 		overflow-wrap: anywhere;
+	}
+	.who .meta {
+		font-size: 13px;
+	}
+	.invites-h {
+		margin: 20px 0 0;
 	}
 	.viewers {
 		display: flex;

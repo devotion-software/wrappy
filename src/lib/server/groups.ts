@@ -1,7 +1,7 @@
 import { error } from '@sveltejs/kit';
-import { and, asc, eq, inArray, ne, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, ne, or, sql } from 'drizzle-orm';
 import { db } from './db';
-import { friendGroup, friendGroupMember, listShare, user } from './db/schema';
+import { friendGroup, friendGroupMember, list, listGroupShare, listShare, user } from './db/schema';
 import { newId, newToken } from './ids';
 import { sendListInviteEmail } from './email';
 import { sendPush, sharedMessage } from './push';
@@ -86,14 +86,17 @@ export async function joinGroup(g: GroupRow, userId: string): Promise<boolean> {
 	if (await isMember(g.id, userId)) return true;
 	if ((await memberCount(g.id)) >= MAX_GROUP_MEMBERS) return false;
 	await db.insert(friendGroupMember).ignore().values({ groupId: g.id, userId });
+	await grantGroupLists(g.id, userId);
 	return true;
 }
 
 /**
  * Leave a group. If the owner leaves, the person who's been in it longest takes over; the last
- * person out deletes it. Lists already shared through the group stay shared.
+ * person out deletes it. They lose the lists they could only see through the group; their own
+ * lists stay shared with it.
  */
 export async function leaveGroup(g: GroupRow, userId: string) {
+	await revokeGroupAccess(g.id, { userId });
 	await db.transaction(async (tx) => {
 		await tx.delete(friendGroupMember).where(and(eq(friendGroupMember.groupId, g.id), eq(friendGroupMember.userId, userId)));
 		if (g.ownerId !== userId) return;
@@ -110,41 +113,31 @@ export async function leaveGroup(g: GroupRow, userId: string) {
 
 export async function removeMember(g: GroupRow, userId: string) {
 	if (userId === g.ownerId) return;
+	await revokeGroupAccess(g.id, { userId });
 	await db.delete(friendGroupMember).where(and(eq(friendGroupMember.groupId, g.id), eq(friendGroupMember.userId, userId)));
 }
 
 /**
- * Invite everyone in a group (except the list's owner) to a list. People already invited are
- * skipped and not emailed again. Later joiners aren't added: share with the group again for them.
- * `sharer` must be in the group. Returns how many people were newly invited.
+ * Share a list with a group: everyone in it can see the list, now and whoever joins later (see
+ * joinGroup). Members get a list_share row tagged with the group; people already invited are
+ * skipped and not emailed again. `sharer` must be in the group. Returns how many people were
+ * newly invited.
  */
 export async function shareListWithGroup(l: ListRow, sharer: { id: string; name: string }, groupId: string, origin: string): Promise<number> {
 	await groupForMember(groupId, sharer.id);
+	await db.insert(listGroupShare).ignore().values({ listId: l.id, groupId });
 	const people = await db
 		.select({ id: user.id, email: user.email })
 		.from(friendGroupMember)
 		.innerJoin(user, eq(user.id, friendGroupMember.userId))
 		.where(and(eq(friendGroupMember.groupId, groupId), ne(user.id, l.ownerId)));
-	if (!people.length) return 0;
-	const emails = people.map((p) => p.email.toLowerCase());
-	const already = new Set(
-		(
-			await db
-				.select({ email: listShare.email, userId: listShare.userId })
-				.from(listShare)
-				.where(eq(listShare.listId, l.id))
-		).flatMap((r) => [r.email, r.userId])
-	);
-	const fresh = people.filter((p, i) => !already.has(emails[i]) && !already.has(p.id));
 	let added = 0;
-	for (const p of fresh) {
-		const shareId = newId();
-		const email = p.email.toLowerCase();
-		const [res] = await db.insert(listShare).ignore().values({ id: shareId, listId: l.id, email, userId: p.id, groupId });
-		if ((res as { affectedRows?: number }).affectedRows !== 1) continue;
+	for (const p of people) {
+		const shareId = await addGroupShare(l, groupId, p);
+		if (!shareId) continue;
 		added++;
 		await sendListInviteEmail({
-			email,
+			email: p.email.toLowerCase(),
 			ownerName: sharer.name,
 			listTitle: l.title,
 			url: `${origin}/lists/${l.id}?invite=${shareId}`
@@ -152,4 +145,80 @@ export async function shareListWithGroup(l: ListRow, sharer: { id: string; name:
 		await sendPush([p.id], sharedMessage(sharer.name, l));
 	}
 	return added;
+}
+
+/** Give one person a group's access to a list, unless they already have it. Returns the new share's id. */
+async function addGroupShare(l: { id: string; ownerId: string }, groupId: string, p: { id: string; email: string }): Promise<string | null> {
+	if (p.id === l.ownerId) return null;
+	const email = p.email.toLowerCase();
+	const [already] = await db
+		.select({ id: listShare.id })
+		.from(listShare)
+		.where(and(eq(listShare.listId, l.id), or(eq(listShare.userId, p.id), eq(listShare.email, email))))
+		.limit(1);
+	if (already) return null;
+	const id = newId();
+	const [res] = await db.insert(listShare).ignore().values({ id, listId: l.id, email, userId: p.id, groupId });
+	return (res as { affectedRows?: number }).affectedRows === 1 ? id : null;
+}
+
+/** Someone just joined a group: give them every list shared with it, and tell them. */
+async function grantGroupLists(groupId: string, userId: string) {
+	const lists = await db
+		.select({ list })
+		.from(listGroupShare)
+		.innerJoin(list, eq(list.id, listGroupShare.listId))
+		.where(eq(listGroupShare.groupId, groupId));
+	if (!lists.length) return;
+	const [me] = await db.select({ id: user.id, email: user.email }).from(user).where(eq(user.id, userId)).limit(1);
+	if (!me) return;
+	for (const { list: l } of lists) {
+		if (!(await addGroupShare(l, groupId, me))) continue;
+		const [owner] = await db.select({ name: user.name }).from(user).where(eq(user.id, l.ownerId)).limit(1);
+		await sendPush([userId], sharedMessage(owner?.name ?? 'Someone', l)).catch(() => {});
+	}
+}
+
+/**
+ * Take away access that came through `groupId` (for one person, or everyone). Where another group
+ * the person is still in also has the list, the access moves to that group instead.
+ */
+export async function revokeGroupAccess(groupId: string, only: { userId?: string; listId?: string } = {}) {
+	const rows = await db
+		.select({ id: listShare.id, listId: listShare.listId, userId: listShare.userId })
+		.from(listShare)
+		.where(
+			and(
+				eq(listShare.groupId, groupId),
+				only.userId ? eq(listShare.userId, only.userId) : undefined,
+				only.listId ? eq(listShare.listId, only.listId) : undefined
+			)
+		);
+	for (const r of rows) {
+		const [other] = r.userId
+			? await db
+					.select({ groupId: listGroupShare.groupId })
+					.from(listGroupShare)
+					.innerJoin(
+						friendGroupMember,
+						and(eq(friendGroupMember.groupId, listGroupShare.groupId), eq(friendGroupMember.userId, r.userId))
+					)
+					.where(and(eq(listGroupShare.listId, r.listId), ne(listGroupShare.groupId, groupId)))
+					.limit(1)
+			: [];
+		if (other) await db.update(listShare).set({ groupId: other.groupId }).where(eq(listShare.id, r.id));
+		else await db.delete(listShare).where(eq(listShare.id, r.id));
+	}
+}
+
+/** Stop sharing a list with a group. People invited one by one keep it. */
+export async function unshareListWithGroup(listId: string, groupId: string) {
+	await db.delete(listGroupShare).where(and(eq(listGroupShare.listId, listId), eq(listGroupShare.groupId, groupId)));
+	await revokeGroupAccess(groupId, { listId });
+}
+
+/** Delete a group: everyone loses the lists they could only see through it. */
+export async function deleteGroup(groupId: string) {
+	await revokeGroupAccess(groupId);
+	await db.delete(friendGroup).where(eq(friendGroup.id, groupId));
 }

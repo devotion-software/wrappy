@@ -15,7 +15,7 @@
 			<h1 class="hand">{data.group.name}</h1>
 			<p class="copy">
 				A group on Wrappy. Everyone in it can share their wish lists with the whole group in one go, so birthdays and Christmas
-				are easier to sort out.
+				are easier to sort out. When you join, you'll see the lists already shared with it.
 			</p>
 			<form method="POST" class="actions">
 				<button class="btn btn-primary btn-lg">{data.user ? 'Join the group' : 'Log in to join'}</button>

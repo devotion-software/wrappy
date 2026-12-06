@@ -2,7 +2,7 @@ import { error, fail, redirect } from '@sveltejs/kit';
 import { eq } from 'drizzle-orm';
 import { db } from '#lib/server/db';
 import { friendGroup } from '#lib/server/db/schema';
-import { groupForMember, groupMembers, leaveGroup, parseGroupName, removeMember } from '#lib/server/groups';
+import { deleteGroup, groupForMember, groupMembers, leaveGroup, parseGroupName, removeMember } from '#lib/server/groups';
 import { newToken } from '#lib/server/ids';
 import { sendGroupInviteEmail } from '#lib/server/email';
 import { takeGroupInviteBudget } from '#lib/server/rateLimit';
@@ -83,7 +83,7 @@ export const actions: Actions = {
 
 	delete: needsConfirming(async (event) => {
 		const g = await ownerGroup(event);
-		await db.delete(friendGroup).where(eq(friendGroup.id, g.id));
+		await deleteGroup(g.id);
 		redirect(303, '/friends#groups');
 	})
 };

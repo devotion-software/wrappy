@@ -2,8 +2,8 @@ import { getAbout } from '#lib/server/about';
 import { error, fail, redirect } from '@sveltejs/kit';
 import { and, asc, desc, eq, inArray, isNull, notInArray } from 'drizzle-orm';
 import { db } from '#lib/server/db';
-import { friendGroup, item, itemList, list, listShare, listViewer, santa, user } from '#lib/server/db/schema';
-import { myGroups, shareListWithGroup } from '#lib/server/groups';
+import { friendGroup, item, itemList, list, listGroupShare, listShare, listViewer, santa, user } from '#lib/server/db/schema';
+import { myGroups, shareListWithGroup, unshareListWithGroup } from '#lib/server/groups';
 import { getListAccess, signInOr404 } from '#lib/server/access';
 import { loadListItems, addItemToList, hostOf } from '#lib/server/lists';
 import { newId, newToken } from '#lib/server/ids';
@@ -80,14 +80,19 @@ export const load: PageServerLoad = async ({ params, locals, cookies, url }) => 
 	if (!access.isOwner) return { ...base, owned: null };
 
 	const onList = items.map((i) => i.id);
-	const [shareRows, viewers, library, groups] = await Promise.all([
+	const [shareRows, groupShares, viewers, library, groups] = await Promise.all([
 		db
-			.select({ id: listShare.id, email: listShare.email, name: user.name, groupId: listShare.groupId, groupName: friendGroup.name })
+			.select({ id: listShare.id, email: listShare.email, name: user.name, groupId: listShare.groupId })
 			.from(listShare)
 			.leftJoin(user, eq(user.id, listShare.userId))
-			.leftJoin(friendGroup, eq(friendGroup.id, listShare.groupId))
 			.where(eq(listShare.listId, l.id))
 			.orderBy(asc(listShare.createdAt)),
+		db
+			.select({ id: friendGroup.id, name: friendGroup.name })
+			.from(listGroupShare)
+			.innerJoin(friendGroup, eq(friendGroup.id, listGroupShare.groupId))
+			.where(eq(listGroupShare.listId, l.id))
+			.orderBy(asc(listGroupShare.createdAt)),
 		// A Secret Santa list's only viewer is the owner's Santa: never say who opened it.
 		l.santaId
 			? []
@@ -104,22 +109,24 @@ export const load: PageServerLoad = async ({ params, locals, cookies, url }) => 
 			.orderBy(asc(item.title)),
 		l.santaId ? [] : myGroups(l.ownerId)
 	]);
-	// People invited through a group: the owner didn't type their address, so it isn't sent.
-	const shares = shareRows.map((r) => ({
-		id: r.id,
-		email: r.groupId && r.name ? null : r.email,
-		name: r.name,
-		groupName: r.groupId ? r.groupName : null
+	// People invited one by one. Those who have it through a group are listed under the group, by
+	// name only: the owner didn't type their address, so it isn't sent.
+	const shares = shareRows.filter((r) => !r.groupId).map((r) => ({ id: r.id, email: r.email, name: r.name }));
+	const sharedGroups = groupShares.map((g) => ({
+		...g,
+		people: shareRows.filter((r) => r.groupId === g.id).map((r) => r.name ?? 'Someone')
 	}));
+	const sharedIds = new Set(groupShares.map((g) => g.id));
 
 	return {
 		...base,
 		owned: {
 			shareToken: l.shareToken,
 			shares,
+			sharedGroups,
 			viewers,
 			library,
-			groups: groups.map((g) => ({ id: g.id, name: g.name, members: g.members })),
+			groups: groups.filter((g) => !sharedIds.has(g.id)).map((g) => ({ id: g.id, name: g.name, members: g.members })),
 			hasUsername: !!owner.username
 		}
 	};
@@ -345,6 +352,14 @@ export const actions: Actions = {
 		if (!groupId) return fail(400, { shareError: 'Pick a group.' });
 		const added = await shareListWithGroup(l, me, groupId, event.url.origin);
 		return { sharedGroup: added };
+	},
+
+	/** Stop sharing with a group: people in it lose the list, unless they were invited themselves. */
+	unshareGroup: async (event) => {
+		const { l } = await ownerList(event);
+		const groupId = String((await event.request.formData()).get('groupId') ?? '');
+		await unshareListWithGroup(l.id, groupId);
+		return { unshared: true };
 	},
 
 	unshare: async (event) => {

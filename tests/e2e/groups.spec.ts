@@ -26,8 +26,8 @@ test('make a group, join it by link, and share a list with everyone in it', asyn
 	const listId = await createListViaUi(meg, 'Birthday', 'private');
 	await meg.getByLabel('Share with a group').selectOption({ index: 0 });
 	await meg.getByRole('button', { name: 'Share', exact: true }).click();
-	await expect(meg.getByText('Invited 1 more person.')).toBeVisible();
-	await expect(meg.getByText('from Family')).toBeVisible();
+	await expect(meg.getByText('Shared with the group, and invited 1 person.', { exact: false })).toBeVisible();
+	await expect(meg.getByText('Everyone in the group, now and anyone who joins later')).toBeVisible();
 
 	await sam.goto(`/lists/${listId}`);
 	await expect(sam.getByRole('heading', { name: 'Birthday' })).toBeVisible();

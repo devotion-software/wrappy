@@ -522,6 +522,7 @@
 						visibility={data.list.visibility}
 						shareToken={data.owned.shareToken}
 						shares={data.owned.shares}
+						sharedGroups={data.owned.sharedGroups}
 						viewers={data.owned.viewers}
 						ownerUsername={data.owner.username}
 						shareError={form?.shareError}
