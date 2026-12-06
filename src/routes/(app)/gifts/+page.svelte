@@ -14,7 +14,7 @@
 	let { data, form } = $props();
 	const isRevealed = (id: string) => data.revealed.includes(id);
 	const giftsFrom = (id: string) => [
-		...data.fromLists.filter((g) => g.giverId === id).map((g) => g.title),
+		...data.fromLists.filter((g) => g.giverId === id || g.alsoFrom.some((w) => w.id === id)).map((g) => g.title),
 		...data.noted.filter((g) => g.giverId === id).map((g) => g.title),
 		...data.extras.filter((g) => g.giverId === id).map((g) => g.title)
 	];

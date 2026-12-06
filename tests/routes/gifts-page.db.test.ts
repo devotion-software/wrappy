@@ -59,7 +59,8 @@ describe('/gifts load', () => {
 				currency: 'GBP',
 				cover: null,
 				giverId: ann.id,
-				reassigned: false
+				reassigned: false,
+				alsoFrom: []
 			}
 		]);
 	});

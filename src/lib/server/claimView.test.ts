@@ -156,10 +156,50 @@ describe('occasions', () => {
 	it('tells guests which occasion, but not the owner', () => {
 		const target = { quantity: 1, groupGift: false, price: null };
 		expect(summariseClaims([forXmas], target, false, () => ctx()).others).toEqual([{ status: 'bought', byName: 'Sam', occasionId: xmas }]);
-		expect(summariseClaims([forXmas], target, false, () => ctx({ viewerId: sam })).mine).toEqual({ status: 'bought', occasionId: xmas });
+		expect(summariseClaims([forXmas], target, false, () => ctx({ viewerId: sam })).mine).toEqual({ status: 'bought', occasionId: xmas, with: [] });
 		const v = summariseClaims([forBday], target, true, () =>
 			ctx({ viewerId: owner, openedOccasionIds: new Set([birthday]) })
 		);
 		expect(v.others).toEqual([{ status: 'bought', byName: 'Sam' }]);
+	});
+});
+
+describe('presents from more than one person', () => {
+	const alex = 'alex';
+	const joint: RawClaim = { userId: sam, status: 'bought', name: 'Sam', with: [{ id: alex, name: 'Alex' }] };
+
+	it('reveals it to the owner when any of them is marked received from, named as from all of them', () => {
+		expect(viewClaim(joint, ctx({ viewerId: owner }))).toBeNull();
+		expect(viewClaim({ ...joint, status: 'buying' }, ctx({ viewerId: owner, revealedGiverIds: new Set([alex]) }))).toBeNull();
+		expect(viewClaim(joint, ctx({ viewerId: owner, revealedGiverIds: new Set([alex]) }))).toEqual({
+			status: 'bought',
+			mine: false,
+			byName: 'Sam & Alex'
+		});
+	});
+
+	it('still waits for its occasion to be opened', () => {
+		expect(viewClaim({ ...joint, occasionId: 'xmas' }, ctx({ viewerId: owner, revealedGiverIds: new Set([alex]) }))).toBeNull();
+	});
+
+	it('tells the people it is also from', () => {
+		expect(viewClaim(joint, ctx({ viewerId: alex }))).toEqual({ status: 'bought', mine: false, byName: 'Sam', withYou: true });
+	});
+
+	it('names co-givers to other guests only if they can see the list', () => {
+		expect(viewClaim(joint, ctx({ withCanSee: new Set([alex]) }))?.byName).toBe('Sam & Alex');
+		expect(viewClaim(joint, ctx({ withCanSee: new Set() }))?.byName).toBe('Sam');
+		expect(viewClaim(joint, ctx({ claimerCanSeeList: false, withCanSee: new Set([alex]) }))?.byName).toBeNull();
+	});
+
+	it('gives the claimer who it is from', () => {
+		const v = summariseClaims([joint], { quantity: 1, groupGift: false, price: null }, false, () => ctx({ viewerId: sam }));
+		expect(v.mine).toEqual({ status: 'bought', occasionId: null, with: [{ id: alex, name: 'Alex' }] });
+	});
+
+	it('joins names', async () => {
+		const { joinNames } = await import('#lib/format');
+		expect(joinNames(['Sam'])).toBe('Sam');
+		expect(joinNames(['Sam', 'Alex', 'Jo'])).toBe('Sam, Alex & Jo');
 	});
 });

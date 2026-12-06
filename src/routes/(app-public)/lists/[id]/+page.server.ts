@@ -12,7 +12,7 @@ import { createItem, importImages, importPastedList, parseItemForm, restoreItem,
 import { fetchLinkMeta, looksLikeUrl, normaliseUrl } from '#lib/server/linkFetch';
 import { sendListInviteEmail } from '#lib/server/email';
 import { sendPush, sharedMessage } from '#lib/server/push';
-import { claimActions } from '#lib/server/claims';
+import { claimActions, coGiverOptions } from '#lib/server/claims';
 import { guestChoices, listOccasions, occasionActions, occasionNames } from '#lib/server/occasions';
 import { extraActions, loadExtras } from '#lib/server/extras';
 import { FETCH_LIMIT_MESSAGE, takeFetchBudget } from '#lib/server/rateLimit';
@@ -77,7 +77,11 @@ export const load: PageServerLoad = async ({ params, locals, cookies, url }) => 
 		hasAbout: !!about
 	};
 
-	if (!access.isOwner) return { ...base, owned: null };
+	if (!access.isOwner) {
+		// Who a signed-in guest can say their present is also from.
+		const coGivers = viewerId ? await coGiverOptions(l, viewerId) : [];
+		return { ...base, coGivers, owned: null };
+	}
 
 	const onList = items.map((i) => i.id);
 	const [shareRows, groupShares, viewers, library, groups] = await Promise.all([
@@ -120,6 +124,7 @@ export const load: PageServerLoad = async ({ params, locals, cookies, url }) => 
 
 	return {
 		...base,
+		coGivers: [] as { id: string; name: string }[],
 		owned: {
 			shareToken: l.shareToken,
 			shares,

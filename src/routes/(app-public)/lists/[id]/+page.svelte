@@ -333,6 +333,7 @@
 							occasions={openOccasions}
 							{defaultOccasion}
 							occasionNames={data.occasionNames}
+							coGivers={data.coGivers}
 						>
 							{#snippet dragHandle()}
 								{#if mode === 'owner' && rows.length > 1}

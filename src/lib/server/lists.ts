@@ -3,6 +3,7 @@ import { db } from './db';
 import {
 	item,
 	itemClaim,
+	itemClaimWith,
 	itemImage,
 	itemLink,
 	itemList,
@@ -52,7 +53,7 @@ export async function loadListItems(l: ListRow, viewerId: string | null): Promis
 	const ids = rows.map((r) => r.item.id);
 	if (!ids.length) return [];
 
-	const [images, links, claims, suggestions, revealed] = await Promise.all([
+	const [images, links, claimRows, withRows, suggestions, revealed] = await Promise.all([
 		db
 			.select({ itemId: itemImage.itemId, key: itemImage.storageKey })
 			.from(itemImage)
@@ -76,6 +77,12 @@ export async function loadListItems(l: ListRow, viewerId: string | null): Promis
 			.innerJoin(user, eq(user.id, itemClaim.userId))
 			.where(inArray(itemClaim.itemId, ids)),
 		db
+			.select({ itemId: itemClaimWith.itemId, claimerId: itemClaimWith.claimerId, id: user.id, name: user.name })
+			.from(itemClaimWith)
+			.innerJoin(user, eq(user.id, itemClaimWith.userId))
+			.where(inArray(itemClaimWith.itemId, ids))
+			.orderBy(asc(user.name)),
+		db
 			.select({ itemId: itemSuggestion.itemId, userId: itemSuggestion.userId, name: user.name })
 			.from(itemSuggestion)
 			.innerJoin(user, eq(user.id, itemSuggestion.userId))
@@ -85,6 +92,11 @@ export async function loadListItems(l: ListRow, viewerId: string | null): Promis
 			: Promise.resolve([] as { giverId: string }[])
 	]);
 
+	const withBy = group(withRows, (w) => `${w.itemId}:${w.claimerId}`);
+	const claims = claimRows.map((c) => ({
+		...c,
+		with: (withBy.get(`${c.itemId}:${c.userId}`) ?? []).map((w) => ({ id: w.id, name: w.name }))
+	}));
 	const revealedSet = new Set(revealed.map((r) => r.giverId));
 	const isOwner = viewerId === l.ownerId;
 	const opened = isOwner ? await openedOccasions(claims.map((c) => c.occasionId)) : new Set<string>();
@@ -92,7 +104,7 @@ export async function loadListItems(l: ListRow, viewerId: string | null): Promis
 		? // The owner never sees their Secret Santa's claims, even after "received from": it would name their Santa.
 			[new Set<string>(), await santaGiftClaims(l.ownerId, claims)]
 		: await Promise.all([
-				usersWhoCanSee(l, claims.map((c) => c.userId)),
+				usersWhoCanSee(l, [...claims.map((c) => c.userId), ...withRows.map((w) => w.id)]),
 				// On the Santa list itself only the owner and their Santa can look, so nothing to hide there.
 				l.santaId ? Promise.resolve(new Set<string>()) : santaGiftClaims(l.ownerId, claims)
 			]);
@@ -125,7 +137,8 @@ export async function loadListItems(l: ListRow, viewerId: string | null): Promis
 				ownerId: l.ownerId,
 				revealedGiverIds: revealedSet,
 				openedOccasionIds: opened,
-				claimerCanSeeList: canSee.has(c.userId) && !santaGifts.has(`${it.id}:${c.userId}`)
+				claimerCanSeeList: canSee.has(c.userId) && !santaGifts.has(`${it.id}:${c.userId}`),
+				withCanSee: canSee
 			})),
 			suggestion: s ? { name: s.name, forViewer: s.userId === viewerId } : null
 		};

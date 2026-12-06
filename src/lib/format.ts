@@ -77,3 +77,9 @@ export function birthdayLabel(mmdd: string): string {
 	const [m, d] = mmdd.split('-').map(Number);
 	return `${d} ${MONTHS[m - 1]}`;
 }
+
+/** "Sam", "Sam & Alex", "Sam, Alex & Jo". */
+export function joinNames(names: string[]): string {
+	if (names.length <= 1) return names[0] ?? '';
+	return `${names.slice(0, -1).join(', ')} & ${names[names.length - 1]}`;
+}

@@ -9,7 +9,7 @@
 	import AddGiftForm from '#lib/components/AddGiftForm.svelte';
 	import ReassignGift from '#lib/components/ReassignGift.svelte';
 	import ThankedToggle from '#lib/components/ThankedToggle.svelte';
-	import { formatPrice, plural, tiltFor } from '#lib/format';
+	import { formatPrice, joinNames, plural, tiltFor } from '#lib/format';
 
 	let { data, form } = $props();
 	const first = $derived(data.person.name.split(' ')[0]);
@@ -48,6 +48,7 @@
 					<span class="title-wrap">
 						<a href="/items/{g.itemId}" class="write title">{g.title}</a>
 						{#if g.reassigned}<span class="meta">you moved this to {first}</span>{/if}
+						{#if g.with.length}<span class="meta">with {joinNames(g.with)}</span>{/if}
 					</span>
 					<span class="meta">{formatPrice(g.price, g.currency) ?? ''}</span>
 					<ReassignGift

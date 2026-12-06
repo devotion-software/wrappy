@@ -75,7 +75,7 @@ describe('guest item page', () => {
 	});
 
 	it('offers the claim actions', async () => {
-		expect(Object.keys(actions).sort()).toEqual(['bought', 'chipIn', 'claim', 'setOccasion', 'unclaim']);
+		expect(Object.keys(actions).sort()).toEqual(['bought', 'chipIn', 'claim', 'setOccasion', 'setWith', 'unclaim']);
 		const owner = await createUser();
 		const l = await createList(owner, { visibility: 'public' });
 		const it = await createItem(owner, {}, { lists: [l] });

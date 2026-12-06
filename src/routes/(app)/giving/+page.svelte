@@ -7,7 +7,7 @@
 	import Sheet from '#lib/components/ui/Sheet.svelte';
 	import Avatar from '#lib/components/ui/Avatar.svelte';
 	import Icon from '#lib/components/ui/Icon.svelte';
-	import { CURRENCIES, formatDate, formatPrice, plural } from '#lib/format';
+	import { CURRENCIES, formatDate, formatPrice, joinNames, plural } from '#lib/format';
 	import type { GivingPerson, GivingPresent } from '#lib/server/giving';
 
 	let { data, form } = $props();
@@ -188,6 +188,11 @@
 									</p>
 									<p class="meta">
 										{#if x.kind === 'idea'}<span>your idea</span>{/if}
+										{#if x.by}
+											<span>{x.by} {x.status === 'bought' ? 'bought it' : "is getting it"}, from you too</span>
+										{:else if x.with.length}
+											<span>from you & {joinNames(x.with)}</span>
+										{/if}
 										{#if x.group}
 											<span>you're chipping in {money(x.group.mine, x.currency)} of {money(x.group.target, x.currency)}</span>
 										{:else if x.cost}
@@ -203,7 +208,7 @@
 								<span class="status {x.given ? 'given' : x.status}">
 									{x.given ? 'Given' : x.status === 'bought' ? 'Bought' : 'Reserved'}
 								</span>
-								{#if !x.given && x.listId}
+								{#if !x.given && x.listId && !x.by}
 									<div class="actions">
 										{#if x.status === 'buying'}
 											<form method="POST" action="/lists/{x.listId}?/{x.kind === 'item' ? 'bought' : 'boughtExtra'}" use:enhance={listAction(x)}>

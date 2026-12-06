@@ -12,7 +12,8 @@ import {
 	index,
 	primaryKey,
 	uniqueIndex,
-	bigint
+	bigint,
+	foreignKey
 } from 'drizzle-orm/mysql-core';
 import { user } from './auth.schema';
 
@@ -246,6 +247,31 @@ export const itemClaim = mysqlTable(
  * Bought one is revealed in Presents received like a Bought claim (when its occasion is opened,
  * or else when the owner marks "received from" its claimer).
  */
+/**
+ * Other people a present is also from ("me and my partner"), chosen by whoever is getting it from
+ * people who can see the list. It's still one claim: it takes one of the item's quantity and only
+ * the claimer can change it. When it's bought, "received from" any of them reveals it to the owner.
+ * Goes when the claim does.
+ */
+export const itemClaimWith = mysqlTable(
+	'item_claim_with',
+	{
+		itemId: id('item_id').notNull(),
+		claimerId: userRef('claimer_id').notNull(),
+		userId: userRef('user_id')
+			.notNull()
+			.references(() => user.id, { onDelete: 'cascade' })
+	},
+	(t) => [
+		primaryKey({ columns: [t.itemId, t.claimerId, t.userId] }),
+		index('item_claim_with_user_idx').on(t.userId),
+		foreignKey({ name: 'item_claim_with_claim_fk', columns: [t.itemId, t.claimerId], foreignColumns: [itemClaim.itemId, itemClaim.userId] })
+			.onDelete('cascade')
+			// Deleting an account but keeping its presents moves its claims to a placeholder user.
+			.onUpdate('cascade')
+	]
+);
+
 export const listExtra = mysqlTable(
 	'list_extra',
 	{
@@ -507,7 +533,7 @@ export const listGroupShare = mysqlTable(
 );
 
 /**
- * Friends are one-way, like contacts: adding someone doesn't tell them or need their approval.
+ * Friends are one-way, like contacts: adding someone doesn't need their approval (they can see who added them).
  * Used to pick people quickly, e.g. when inviting to a Secret Santa.
  */
 export const friend = mysqlTable(

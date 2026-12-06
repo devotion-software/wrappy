@@ -25,7 +25,16 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 		person,
 		received: person.isContact || revealed.includes(person.id),
 		thanked: thanked.includes(person.id),
-		fromLists: all.fromLists.filter((g) => g.giverId === person.id),
+		// Joint presents show under each of the people they're from, with who else they're from.
+		fromLists: all.fromLists
+			.filter((g) => g.giverId === person.id || g.alsoFrom.some((w) => w.id === person.id))
+			.map((g) => ({
+				...g,
+				with: [
+					...(g.alsoFrom.length && g.giverId !== person.id ? [options.find((o) => o.id === g.giverId)?.name ?? 'someone'] : []),
+					...g.alsoFrom.filter((w) => w.id !== person.id).map((w) => w.name)
+				]
+			})),
 		noted: all.noted.filter((g) => g.giverId === person.id),
 		extras: all.extras.filter((g) => g.giverId === person.id),
 		// Who else a present could be from (for "From someone else?").

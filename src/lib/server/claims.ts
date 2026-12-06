@@ -1,8 +1,8 @@
 import { error, fail, redirect, type RequestEvent } from '@sveltejs/kit';
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, ne } from 'drizzle-orm';
 import { db } from './db';
-import { item, itemClaim, itemList } from './db/schema';
-import { getListAccess } from './access';
+import { friend, item, itemClaim, itemClaimWith, itemList, listShare, listViewer, user } from './db/schema';
+import { getListAccess, usersWhoCanSee, type ListRow } from './access';
 import { fromCents, isFull, pledgedCents, toCents } from './claimView';
 import { normalisePrice } from './linkMeta';
 import { formatPrice } from '#lib/format';
@@ -29,7 +29,32 @@ async function guestItem(event: RequestEvent, fd: FormData) {
 		.limit(1);
 	if (!row) error(404, 'Item not found');
 	if (row.ownerId === me.id) error(403, "You can't claim your own gifts.");
-	return { me, itemId, listId: access.list.id };
+	return { me, itemId, listId: access.list.id, list: access.list };
+}
+
+/**
+ * Who `meId` can say a present on list `l` is also from: people it's shared with, people who have
+ * opened it, and `meId`'s friends, as long as they can see the list. Never the owner. Secret Santa
+ * presents are only ever from the Santa.
+ */
+export async function coGiverOptions(l: ListRow, meId: string): Promise<{ id: string; name: string }[]> {
+	if (l.santaId) return [];
+	const [shared, viewed, friends] = await Promise.all([
+		db.select({ id: listShare.userId }).from(listShare).where(eq(listShare.listId, l.id)),
+		db.select({ id: listViewer.userId }).from(listViewer).where(eq(listViewer.listId, l.id)),
+		db.select({ id: friend.friendId }).from(friend).where(eq(friend.userId, meId))
+	]);
+	const ids = [...new Set([...shared, ...viewed, ...friends].map((r) => r.id).filter((id): id is string => !!id))].filter(
+		(id) => id !== meId && id !== l.ownerId
+	);
+	const canSee = await usersWhoCanSee(l, ids);
+	const visible = ids.filter((id) => canSee.has(id));
+	if (!visible.length) return [];
+	return db
+		.select({ id: user.id, name: user.name })
+		.from(user)
+		.where(and(inArray(user.id, visible), ne(user.name, '')))
+		.orderBy(asc(user.name));
 }
 
 /**
@@ -144,6 +169,37 @@ export const claimActions = {
 			.set({ occasionId: occ.occasionId })
 			.where(and(eq(itemClaim.itemId, itemId), eq(itemClaim.userId, me.id)));
 		return { occasionSet: itemId };
+	},
+	/**
+	 * Say who else your present is from (replaces the list; none means just you). Not for group
+	 * gifts, where everyone chips in for themselves.
+	 */
+	setWith: async (event: RequestEvent) => {
+		const fd = await event.request.formData();
+		const { me, itemId, list: l } = await guestItem(event, fd);
+		const [claim] = await db
+			.select({ groupGift: item.groupGift, price: item.price })
+			.from(itemClaim)
+			.innerJoin(item, eq(item.id, itemClaim.itemId))
+			.where(and(eq(itemClaim.itemId, itemId), eq(itemClaim.userId, me.id)));
+		if (!claim) return claimFail(itemId, "You're not getting this one.");
+		if (claim.groupGift && claim.price !== null) return claimFail(itemId, 'Everyone chips in for themselves on a group gift.');
+		const wanted = [...new Set(fd.getAll('userId').map(String).filter(Boolean))];
+		const allowed = new Set((await coGiverOptions(l, me.id)).map((p) => p.id));
+		// Someone already on it who has since lost the list can stay; nobody new who can't see it.
+		const current = await db
+			.select({ userId: itemClaimWith.userId })
+			.from(itemClaimWith)
+			.where(and(eq(itemClaimWith.itemId, itemId), eq(itemClaimWith.claimerId, me.id)));
+		const kept = new Set(current.map((c) => c.userId));
+		if (wanted.some((id) => !allowed.has(id) && !kept.has(id))) return claimFail(itemId, 'Pick people who can see this list.');
+		await db.transaction(async (tx) => {
+			await tx.delete(itemClaimWith).where(and(eq(itemClaimWith.itemId, itemId), eq(itemClaimWith.claimerId, me.id)));
+			if (wanted.length) {
+				await tx.insert(itemClaimWith).values(wanted.map((userId) => ({ itemId, claimerId: me.id, userId })));
+			}
+		});
+		return { withSet: itemId };
 	},
 	unclaim: async (event: RequestEvent) => {
 		const { me, itemId } = await guestItem(event, await event.request.formData());

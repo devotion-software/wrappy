@@ -52,7 +52,7 @@
 	<section class="block" id="friends">
 		<div>
 			<h2 class="section-title">Your friends</h2>
-			<p class="meta intro">Friends are just for you: they aren't told when you add them. Use them to invite people to a Secret Santa in one tap.</p>
+			<p class="meta intro">Adding a friend doesn't need their OK, but they can see you've added them. Use friends to invite people to a Secret Santa in one tap.</p>
 		</div>
 		{#if data.friends.length}
 			<ul class="groups">
@@ -74,6 +74,34 @@
 			<p class="empty">Search for someone above and tap Add friend.</p>
 		{/if}
 	</section>
+
+	{#if data.addedMe.length}
+		<section class="block" id="added-you">
+			<div>
+				<h2 class="section-title">People who added you</h2>
+				<p class="meta intro">These people have you in their friends. Add them back to have them in yours.</p>
+			</div>
+			<ul class="groups">
+				{#each data.addedMe as f (f.id)}
+					<li class="person">
+						{#if f.username}
+							<a href="/u/{f.username}" class="person-link"><Avatar name={f.name} /><span class="who"><span class="write">{f.name}</span><span class="meta">@{f.username}</span></span></a>
+						{:else}
+							<span class="person-link"><Avatar name={f.name} /><span class="who"><span class="write">{f.name}</span></span></span>
+						{/if}
+						{#if f.isFriend}
+							<span class="meta added"><Icon name="tick" size={14} strokeWidth={2.4} />Friend</span>
+						{:else if f.username}
+							<form method="POST" action="?q={encodeURIComponent(data.q)}&/addFriend" use:enhance={() => async ({ update }) => update({ reset: false })}>
+								<input type="hidden" name="username" value={f.username} />
+								<button class="btn btn-dark" aria-label="Add {f.name} back as a friend"><Icon name="plus" size={16} />Add back</button>
+							</form>
+						{/if}
+					</li>
+				{/each}
+			</ul>
+		</section>
+	{/if}
 
 	<section class="block" id="groups">
 		<div>

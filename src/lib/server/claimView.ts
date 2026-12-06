@@ -6,12 +6,17 @@
  *    the list's occasions is revealed when the owner opens that occasion; any other claim when
  *    the owner marks "received from" its claimer. "Buying" is never revealed.
  *  - The claimer sees their own claim.
+ *  - A present can also be from other people (item_claim_with). It's revealed to the owner when
+ *    any of them is marked "received from", and is shown as from all of them. They're told it's
+ *    from them too.
  *  - Everyone else sees that the item is taken, with the claimer's name only when
  *    the claimer can also see the list being viewed.
  *
  * Every server load that returns items must pass claims through this function, so
  * claim data never reaches the owner's browser.
  */
+
+import { joinNames } from '#lib/format';
 
 export type ClaimStatus = 'buying' | 'bought';
 
@@ -24,6 +29,8 @@ export interface RawClaim {
 	amount?: string | null;
 	/** The occasion (list_occasion) it's for, if the list has any. */
 	occasionId?: string | null;
+	/** Who else it's from (item_claim_with). */
+	with?: { id: string; name: string }[];
 }
 
 /**
@@ -31,11 +38,12 @@ export interface RawClaim {
  * opened, so "received from" Mum after a birthday doesn't spoil what she got for Christmas.
  */
 export function revealedToOwner(
-	g: { userId: string; occasionId?: string | null },
+	g: { userId: string; occasionId?: string | null; withIds?: readonly string[] },
 	revealedGiverIds: ReadonlySet<string>,
 	openedOccasionIds: ReadonlySet<string>
 ): boolean {
-	return g.occasionId ? openedOccasionIds.has(g.occasionId) : revealedGiverIds.has(g.userId);
+	if (g.occasionId) return openedOccasionIds.has(g.occasionId);
+	return revealedGiverIds.has(g.userId) || (g.withIds ?? []).some((id) => revealedGiverIds.has(id));
 }
 
 /** What decides whether an item can take more claims. */
@@ -72,19 +80,23 @@ export interface ClaimContext {
 	openedOccasionIds?: ReadonlySet<string>;
 	/** Whether the claimer can see the list currently being viewed. */
 	claimerCanSeeList: boolean;
+	/** Which of the claim's co-givers can see the list (so may be named to guests). */
+	withCanSee?: ReadonlySet<string>;
 }
 
 export type ClaimView =
 	| { status: ClaimStatus; mine: true; byName: null }
-	| { status: ClaimStatus; mine: false; byName: string | null }
+	| { status: ClaimStatus; mine: false; byName: string | null; withYou?: true }
 	| null;
 
 export function viewClaim(claim: RawClaim | null | undefined, ctx: ClaimContext): ClaimView {
 	if (!claim) return null;
 
+	const co = claim.with ?? [];
 	if (ctx.viewerId === ctx.ownerId) {
-		if (claim.status === 'bought' && revealedToOwner(claim, ctx.revealedGiverIds, ctx.openedOccasionIds ?? new Set())) {
-			return { status: 'bought', mine: false, byName: claim.name };
+		const g = { userId: claim.userId, occasionId: claim.occasionId, withIds: co.map((w) => w.id) };
+		if (claim.status === 'bought' && revealedToOwner(g, ctx.revealedGiverIds, ctx.openedOccasionIds ?? new Set())) {
+			return { status: 'bought', mine: false, byName: joinNames([claim.name, ...co.map((w) => w.name)]) };
 		}
 		return null;
 	}
@@ -93,18 +105,33 @@ export function viewClaim(claim: RawClaim | null | undefined, ctx: ClaimContext)
 		return { status: claim.status, mine: true, byName: null };
 	}
 
-	return { status: claim.status, mine: false, byName: ctx.claimerCanSeeList ? claim.name : null };
+	// It's from them too: they know who's getting it, and who else it's from.
+	if (ctx.viewerId && co.some((w) => w.id === ctx.viewerId)) {
+		const names = [claim.name, ...co.filter((w) => w.id !== ctx.viewerId).map((w) => w.name)];
+		return { status: claim.status, mine: false, byName: joinNames(names), withYou: true };
+	}
+
+	if (!ctx.claimerCanSeeList) return { status: claim.status, mine: false, byName: null };
+	const named = co.filter((w) => ctx.withCanSee?.has(w.id)).map((w) => w.name);
+	return { status: claim.status, mine: false, byName: joinNames([claim.name, ...named]) };
 }
 
 /** Everything a viewer may know about who's getting an item (it can be wanted more than once). */
 export interface ItemClaims {
 	/** The viewer's own claim (with what they're chipping in, for a group gift). */
-	mine: { status: ClaimStatus; amount?: string | null; occasionId: string | null } | null;
+	mine: { status: ClaimStatus; amount?: string | null; occasionId: string | null; with: { id: string; name: string }[] } | null;
 	/**
 	 * Other people's claims the viewer is allowed to know about (each passed through viewClaim),
 	 * with the occasion they're for (guests only).
 	 */
-	others: { status: ClaimStatus; byName: string | null; amount?: string | null; occasionId?: string | null }[];
+	others: {
+		status: ClaimStatus;
+		byName: string | null;
+		amount?: string | null;
+		occasionId?: string | null;
+		/** The viewer is one of the people it's also from. */
+		withYou?: true;
+	}[];
 	/** How many the owner wants; null means any number. */
 	quantity: number | null;
 	/**
@@ -137,11 +164,13 @@ export function summariseClaims(
 		if (!v) continue;
 		// Amounts are for fellow givers only, never the owner.
 		const amount = group && !isOwner ? (c.amount ?? null) : undefined;
-		if (v.mine) mine = { status: v.status, occasionId: c.occasionId ?? null, ...(amount !== undefined ? { amount } : {}) };
+		if (v.mine)
+			mine = { status: v.status, occasionId: c.occasionId ?? null, with: c.with ?? [], ...(amount !== undefined ? { amount } : {}) };
 		else
 			others.push({
 				status: v.status,
 				byName: v.byName,
+				...(v.withYou ? { withYou: true as const } : {}),
 				...(amount !== undefined ? { amount } : {}),
 				// Fellow guests see which occasion it's for; the owner doesn't need it.
 				...(isOwner ? {} : { occasionId: c.occasionId ?? null })

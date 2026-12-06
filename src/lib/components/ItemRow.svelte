@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import Icon from '#lib/components/ui/Icon.svelte';
-	import { formatPrice, plural } from '#lib/format';
+	import { formatPrice, joinNames, plural } from '#lib/format';
 	import type { ListItemView } from '#lib/server/lists';
 	import { writeIn, reducedMotion } from '#lib/motion';
 	import { announce, actionName } from '#lib/announce.svelte';
@@ -23,6 +23,8 @@
 		defaultOccasion?: string | null;
 		/** Names for occasion ids mentioned on claims. */
 		occasionNames?: Record<string, string>;
+		/** People who can see the list that your present can also be from. */
+		coGivers?: { id: string; name: string }[];
 		/**
 		 * Signed-out guests: open the sign-in dialog, which finishes this reservation afterwards.
 		 * Without it (or without JavaScript) the buttons go to the sign-in page instead.
@@ -40,6 +42,7 @@
 		occasions = [],
 		defaultOccasion = null,
 		occasionNames = {},
+		coGivers = [],
 		onSignIn
 	}: Props = $props();
 	/** Show the real claim forms: signed in, or the sign-in dialog will take over. */
@@ -69,6 +72,23 @@
 			: ''
 	);
 	let amount = $state('');
+	/** Your present can be from other people too (not group gifts: everyone chips in for themselves). */
+	const fromChoices = $derived.by(() => {
+		if (!mine || group) return [];
+		const ids = new Set(coGivers.map((p) => p.id));
+		return [...coGivers, ...mine.with.filter((w) => !ids.has(w.id))];
+	});
+	const fromNote = $derived(mine?.with.length ? `from you & ${joinNames(mine.with.map((w) => w.name))}` : '');
+	/** Someone else's present that you're in on. */
+	const withYou = $derived(others.find((o) => o.withYou));
+	const withYouNote = $derived(
+		withYou
+			? withYou.status === 'bought'
+				? `bought by you & ${withYou.byName}`
+				: `you & ${withYou.byName} are getting this`
+			: ''
+	);
+	let pickingFrom = $state(false);
 	const struck = $derived(!mine && (claims.full || (mode === 'owner' && single && others.length > 0)));
 	const price = $derived(formatPrice(item.price, item.currency));
 	const wanted = $derived(
@@ -120,6 +140,7 @@
 		chipIn: (t) => `You're chipping in towards ${t}.`,
 		bought: (t) => `Marked ${t} as bought.`,
 		unclaim: (t) => `You're not getting ${t} any more.`,
+		setWith: (t) => `Saved who ${t} is from.`,
 		setOccasion: (t) => `Changed which occasion ${t} is for.`
 	};
 	const sparks = Array.from({ length: 8 }, (_, i) => i * 45);
@@ -147,6 +168,49 @@
 		</div>
 		{#if meta.length}<p class="meta line">{meta.join(' · ')}</p>{/if}
 		{#if chippers}<p class="meta line chippers">{chippers}</p>{/if}
+		{#if withYouNote}<p class="meta line with-you">{withYouNote}</p>{/if}
+		{#if mode === 'guest' && mine && (fromChoices.length || fromNote)}
+			<div class="from">
+				{#if fromNote}<span class="meta">{fromNote}</span>{/if}
+				{#if fromChoices.length}
+					<button
+						type="button"
+						class="btn btn-text from-toggle"
+						aria-expanded={pickingFrom}
+						aria-controls="from-{item.id}"
+						onclick={() => (pickingFrom = !pickingFrom)}>{fromNote ? 'Change' : 'From someone else too?'}</button
+					>
+				{/if}
+			</div>
+			{#if pickingFrom}
+				<form
+					id="from-{item.id}"
+					method="POST"
+					action="?/setWith"
+					class="from-pick"
+					use:enhance={(e) => {
+						const after = submit(e);
+						return async (r) => {
+							await after?.(r);
+							if (r.result.type === 'success') pickingFrom = false;
+						};
+					}}
+				>
+					<input type="hidden" name="itemId" value={item.id} />
+					<fieldset>
+						<legend class="label">Who's it from, as well as you?</legend>
+						{#each fromChoices as p (p.id)}
+							<label class="who-from">
+								<input type="checkbox" name="userId" value={p.id} checked={mine.with.some((w) => w.id === p.id)} />
+								{p.name}
+							</label>
+						{/each}
+					</fieldset>
+					<p class="meta hint">They'll see it's from them too. {ownerName} won't see who it's from until they open it.</p>
+					<button class="btn btn-dark" disabled={pending}>Save</button>
+				</form>
+			{/if}
+		{/if}
 		{#if item.suggestion}
 			<p class="suggest" class:for-me={item.suggestion.forViewer}>
 				{item.suggestion.forViewer
@@ -436,5 +500,49 @@
 	}
 	.full {
 		flex-basis: 100%;
+	}
+	.with-you {
+		color: var(--gold-text);
+	}
+	.from {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 4px 10px;
+		margin-top: 4px;
+	}
+	.from-toggle {
+		padding: 0;
+		min-height: 0;
+		font-size: 15px;
+	}
+	.from-pick {
+		margin-top: 8px;
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		gap: 8px;
+	}
+	.from-pick fieldset {
+		border: 0;
+		margin: 0;
+		padding: 0;
+		display: flex;
+		flex-wrap: wrap;
+		gap: 6px 18px;
+	}
+	.from-pick legend {
+		padding: 0;
+		margin-bottom: 6px;
+	}
+	.who-from {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		font-size: 16px;
+	}
+	.hint {
+		margin: 0;
+		font-size: 14px;
 	}
 </style>

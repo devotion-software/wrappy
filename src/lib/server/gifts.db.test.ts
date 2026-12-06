@@ -66,7 +66,8 @@ describe('allReceived', () => {
 				currency: 'GBP',
 				cover: `/img/items/${scarf.id}/${cover}-thumb.webp`,
 				giverId: sam.id,
-				reassigned: false
+				reassigned: false,
+				alsoFrom: []
 			}
 		]);
 	});

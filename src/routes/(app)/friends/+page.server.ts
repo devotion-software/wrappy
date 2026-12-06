@@ -3,7 +3,7 @@ import { db } from '#lib/server/db';
 import { list, user } from '#lib/server/db/schema';
 import { friendsLists } from '#lib/server/lists';
 import { createGroup, myGroups, parseGroupName } from '#lib/server/groups';
-import { addFriend, friendIdsAmong, myFriends, removeFriend, userIdByUsername } from '#lib/server/friends';
+import { addFriend, friendIdsAmong, friendsOf, myFriends, removeFriend, userIdByUsername } from '#lib/server/friends';
 import { fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -36,10 +36,11 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 			.limit(20);
 	}
 
-	const [shared, groups, friends, added] = await Promise.all([
+	const [shared, groups, friends, addedMe, added] = await Promise.all([
 		friendsLists(me.id, me.email),
 		myGroups(me.id),
 		myFriends(me.id),
+		friendsOf(me.id),
 		friendIdsAmong(
 			me.id,
 			results.map((r) => r.id)
@@ -50,7 +51,8 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 		results: results.map(({ id, ...r }) => ({ ...r, lists: Number(r.lists), isFriend: added.has(id) })),
 		shared,
 		groups,
-		friends
+		friends,
+		addedMe
 	};
 };
 

@@ -7,6 +7,7 @@ import {
 	giftThanks,
 	item,
 	itemClaim,
+	itemClaimWith,
 	itemImage,
 	list,
 	listExtra,
@@ -40,6 +41,8 @@ export interface GiftFromList {
 	giverId: string;
 	/** True when the owner reassigned it away from the person who claimed it. */
 	reassigned: boolean;
+	/** Who else it's from (people the claimer added). Empty once the owner has reassigned it. */
+	alsoFrom: { id: string; name: string }[];
 }
 /** Something a guest bought that wasn't on the list (list_extra), once revealed. Read-only for the owner. */
 export interface ExtraGift {
@@ -114,6 +117,19 @@ export async function allReceived(
 			.orderBy(asc(listExtra.createdAt))
 	]);
 
+	const withRows = bought.length
+		? await db
+				.select({ itemId: itemClaimWith.itemId, claimerId: itemClaimWith.claimerId, id: user.id, name: user.name })
+				.from(itemClaimWith)
+				.innerJoin(user, eq(user.id, itemClaimWith.userId))
+				.where(inArray(itemClaimWith.itemId, [...new Set(bought.map((b) => b.itemId))]))
+				.orderBy(asc(user.name))
+		: [];
+	const withBy = new Map<string, { id: string; name: string }[]>();
+	for (const w of withRows) {
+		const k = `${w.itemId}:${w.claimerId}`;
+		withBy.set(k, [...(withBy.get(k) ?? []), { id: w.id, name: w.name }]);
+	}
 	const revealedSet = new Set(revealed);
 	// Presents from the owner's Secret Santa are never revealed, not even by "received from" or a
 	// reassignment: they would name who drew them.
@@ -125,7 +141,12 @@ export async function allReceived(
 	const visible = bought.filter(
 		(b) =>
 			!santaGifts.has(key(b)) &&
-			(revealedToOwner({ userId: b.claimerId, occasionId: b.occasionId }, revealedSet, opened) || attrBy.has(key(b)))
+			(revealedToOwner(
+				{ userId: b.claimerId, occasionId: b.occasionId, withIds: (withBy.get(key(b)) ?? []).map((w) => w.id) },
+				revealedSet,
+				opened
+			) ||
+				attrBy.has(key(b)))
 	);
 
 	const ids = visible.map((g) => g.itemId);
@@ -152,7 +173,8 @@ export async function allReceived(
 				currency: b.currency,
 				cover: coverBy.get(b.itemId) ?? null,
 				giverId: shownAs,
-				reassigned: shownAs !== b.claimerId
+				reassigned: shownAs !== b.claimerId,
+				alsoFrom: shownAs === b.claimerId ? (withBy.get(key(b)) ?? []) : []
 			};
 		}),
 		noted: noted.map((n) => ({ kind: 'noted', id: n.id, title: n.title, giverId: (n.giverId ?? n.contactId)! })),

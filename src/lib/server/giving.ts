@@ -1,7 +1,7 @@
 import { fail, type RequestEvent } from '@sveltejs/kit';
 import { and, asc, eq, inArray, isNotNull, isNull } from 'drizzle-orm';
 import { db } from './db';
-import { giftBudget, item, itemClaim, itemImage, itemLink, itemList, list, listExtra, listOccasion, receivedFrom, user } from './db/schema';
+import { giftBudget, item, itemClaim, itemClaimWith, itemImage, itemLink, itemList, list, listExtra, listOccasion, receivedFrom, user } from './db/schema';
 import { hasStandingAccess, type ListRow } from './access';
 import { fromCents, revealedToOwner, toCents, type ClaimStatus } from './claimView';
 import { hostOf } from './lists';
@@ -9,6 +9,7 @@ import { normalisePrice } from './linkMeta';
 import { isoDay } from './reminders';
 import { imageUrl } from '#lib/images';
 import { toCurrency } from '#lib/format';
+import { alias } from 'drizzle-orm/mysql-core';
 
 /**
  * "Presents I'm giving": everything the viewer has said they'll get, across everyone's lists.
@@ -32,6 +33,13 @@ export interface GivingPresent {
 	listId: string | null;
 	/** The owner has opened it (its occasion, or "received from" the viewer). Nothing left to do. */
 	given: boolean;
+	/** Who else it's from, besides the viewer. */
+	with: string[];
+	/**
+	 * Someone else is getting it and said it's from the viewer too: their name. The viewer can't
+	 * change it and it doesn't count towards what they've spent.
+	 */
+	by: string | null;
 }
 
 export interface GivingGroup {
@@ -96,6 +104,7 @@ export function groupPresents(
 		const totals = new Map<string, number>();
 		let unpriced = 0;
 		for (const x of p.all) {
+			if (x.by) continue;
 			if (x.cost === null) unpriced++;
 			else totals.set(x.currency, (totals.get(x.currency) ?? 0) + toCents(x.cost));
 		}
@@ -125,7 +134,8 @@ export function groupPresents(
 
 /** Everything `me` is getting for other people, grouped for the page. */
 export async function loadGiving(me: { id: string; email: string }): Promise<GivingPerson[]> {
-	const [claims, ideas] = await Promise.all([
+	const claimer = alias(user, 'claimer');
+	const [ownClaims, ideas, joint] = await Promise.all([
 		db
 			.select({
 				itemId: item.id,
@@ -149,15 +159,43 @@ export async function loadGiving(me: { id: string; email: string }): Promise<Giv
 			.from(listExtra)
 			.innerJoin(list, eq(list.id, listExtra.listId))
 			.innerJoin(user, eq(user.id, list.ownerId))
-			.where(and(eq(listExtra.claimerId, me.id), isNotNull(listExtra.status)))
+			.where(and(eq(listExtra.claimerId, me.id), isNotNull(listExtra.status))),
+		// Other people's presents that they've said are from me too.
+		db
+			.select({
+				itemId: item.id,
+				title: item.title,
+				price: item.price,
+				currency: item.currency,
+				groupGift: item.groupGift,
+				ownerId: item.ownerId,
+				ownerName: user.name,
+				status: itemClaim.status,
+				amount: itemClaim.amount,
+				occasionId: itemClaim.occasionId,
+				claimerId: itemClaim.userId,
+				claimerName: claimer.name
+			})
+			.from(itemClaimWith)
+			.innerJoin(itemClaim, and(eq(itemClaim.itemId, itemClaimWith.itemId), eq(itemClaim.userId, itemClaimWith.claimerId)))
+			.innerJoin(item, eq(item.id, itemClaim.itemId))
+			.innerJoin(user, eq(user.id, item.ownerId))
+			.innerJoin(claimer, eq(claimer.id, itemClaim.userId))
+			.where(and(eq(itemClaimWith.userId, me.id), isNull(item.archivedAt)))
 	]);
+	const mineIds = new Set(ownClaims.map((c) => c.itemId));
+	const claims = [
+		...ownClaims.map((c) => ({ ...c, claimerId: me.id, claimerName: null as string | null })),
+		// If I'm getting one myself too (it's wanted more than once), mine is the one to show.
+		...joint.filter((j) => !mineIds.has(j.itemId))
+	];
 	if (!claims.length && !ideas.length) return [];
 
 	const itemIds = claims.map((c) => c.itemId);
 	const occasionIds = [...claims.map((c) => c.occasionId), ...ideas.map((i) => i.extra.occasionId)].filter((x): x is string => !!x);
 	const ownerIds = [...new Set([...claims.map((c) => c.ownerId), ...ideas.map((i) => i.list.ownerId)])];
 
-	const [itemLists, images, links, occasions, revealedBy, budgets] = await Promise.all([
+	const [itemLists, images, links, occasions, revealedBy, budgets, withRows] = await Promise.all([
 		itemIds.length
 			? db
 					.select({ itemId: itemList.itemId, list })
@@ -182,10 +220,18 @@ export async function loadGiving(me: { id: string; email: string }): Promise<Giv
 			: [],
 		occasionIds.length ? db.select().from(listOccasion).where(inArray(listOccasion.id, occasionIds)) : [],
 		db
-			.select({ ownerId: receivedFrom.ownerId })
+			.select({ ownerId: receivedFrom.ownerId, giverId: receivedFrom.giverId })
 			.from(receivedFrom)
-			.where(and(eq(receivedFrom.giverId, me.id), inArray(receivedFrom.ownerId, ownerIds))),
-		db.select().from(giftBudget).where(eq(giftBudget.userId, me.id))
+			.where(inArray(receivedFrom.ownerId, ownerIds)),
+		db.select().from(giftBudget).where(eq(giftBudget.userId, me.id)),
+		itemIds.length
+			? db
+					.select({ itemId: itemClaimWith.itemId, claimerId: itemClaimWith.claimerId, userId: user.id, name: user.name })
+					.from(itemClaimWith)
+					.innerJoin(user, eq(user.id, itemClaimWith.userId))
+					.where(inArray(itemClaimWith.itemId, itemIds))
+					.orderBy(asc(user.name))
+			: []
 	]);
 
 	// Which of the lists involved can I still open? (Shares get removed and links get reset.)
@@ -201,7 +247,10 @@ export async function loadGiving(me: { id: string; email: string }): Promise<Giv
 
 	const occById = new Map(occasions.map((o) => [o.id, o]));
 	const opened = new Set(occasions.filter((o) => o.openedAt).map((o) => o.id));
-	const revealedOwners = new Set(revealedBy.map((r) => r.ownerId));
+	// Who each owner has marked "received from" (a joint present is opened by any of its givers).
+	const revealedFor = new Map<string, Set<string>>();
+	for (const r of revealedBy) revealedFor.set(r.ownerId, (revealedFor.get(r.ownerId) ?? new Set()).add(r.giverId));
+	const withFor = (itemId: string, claimerId: string) => withRows.filter((w) => w.itemId === itemId && w.claimerId === claimerId);
 	const listsByItem = new Map<string, ListRow[]>();
 	for (const r of itemLists) listsByItem.set(r.itemId, [...(listsByItem.get(r.itemId) ?? []), r.list]);
 	const coverBy = new Map<string, string>();
@@ -209,8 +258,9 @@ export async function loadGiving(me: { id: string; email: string }): Promise<Giv
 	const linkBy = new Map<string, string>();
 	for (const l of links) if (!linkBy.has(l.itemId)) linkBy.set(l.itemId, l.url);
 
-	const given = (ownerId: string, status: ClaimStatus, occasionId: string | null) =>
-		status === 'bought' && revealedToOwner({ userId: me.id, occasionId }, revealedOwners.has(ownerId) ? new Set([me.id]) : new Set(), opened);
+	const given = (ownerId: string, status: ClaimStatus, occasionId: string | null, claimerId = me.id, withIds: string[] = []) =>
+		status === 'bought' &&
+		revealedToOwner({ userId: claimerId, occasionId, withIds }, revealedFor.get(ownerId) ?? new Set(), opened);
 	const occasionOf = (id: string | null) => {
 		const o = id ? occById.get(id) : undefined;
 		return o ? { id: o.id, name: o.name, date: o.occasionDate, listId: o.listId } : null;
@@ -226,18 +276,28 @@ export async function loadGiving(me: { id: string; email: string }): Promise<Giv
 			lists.find((l) => l.id === occasion?.listId) ?? lists.find((l) => !l.archivedAt) ?? lists[0];
 		const url = linkBy.get(c.itemId);
 		const isGroup = c.groupGift && c.price !== null;
+		const co = withFor(c.itemId, c.claimerId);
+		const by = c.claimerId === me.id ? null : c.claimerName;
 		raw.push({
 			kind: 'item',
 			id: c.itemId,
 			title: c.title,
 			status: c.status,
-			cost: isGroup ? (c.amount ?? null) : c.price,
+			cost: by ? null : isGroup ? (c.amount ?? null) : c.price,
 			currency: c.currency,
-			group: isGroup ? { mine: c.amount ?? '0.00', target: c.price! } : null,
+			group: isGroup && !by ? { mine: c.amount ?? '0.00', target: c.price! } : null,
 			cover: coverBy.has(c.itemId) ? imageUrl(coverBy.get(c.itemId)!, 'thumb') : null,
 			link: url ? { url, host: hostOf(url) } : null,
 			listId: home?.id ?? null,
-			given: given(c.ownerId, c.status, c.occasionId),
+			given: given(
+				c.ownerId,
+				c.status,
+				c.occasionId,
+				c.claimerId,
+				co.map((w) => w.userId)
+			),
+			with: [...(by ? [by] : []), ...co.filter((w) => w.userId !== me.id).map((w) => w.name)],
+			by,
 			ownerId: c.ownerId,
 			ownerName: c.ownerName,
 			occasion,
@@ -258,6 +318,8 @@ export async function loadGiving(me: { id: string; email: string }): Promise<Giv
 			link: null,
 			listId: seen ? l.id : null,
 			given: given(l.ownerId, x.status!, x.occasionId),
+			with: [],
+			by: null,
 			ownerId: l.ownerId,
 			ownerName,
 			occasion: occasionOf(x.occasionId),
