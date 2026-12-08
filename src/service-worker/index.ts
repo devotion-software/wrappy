@@ -14,7 +14,7 @@ sw.addEventListener('install', (event) => {
 	event.waitUntil(
 		caches
 			.open(CACHE)
-			.then((cache) => cache.addAll([OFFLINE, '/favicon.svg']))
+			.then((cache) => cache.addAll([OFFLINE, '/favicon.svg', '/favicon-dark.svg']))
 			.then(() => sw.skipWaiting())
 	);
 });
