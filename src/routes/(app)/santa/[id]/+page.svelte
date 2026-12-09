@@ -233,6 +233,8 @@
 						{#if form?.drawError}<p class="field-error" role="alert">{form.drawError}</p>{/if}
 					{:else}
 						<p class="meta">Names were drawn and everyone has been emailed their match.</p>
+						<a href="/santa/{s.id}/open" class="btn btn-dark btn-lg"><Icon name="shuffle" strokeWidth={2} />Open presents</a>
+						<p class="meta">Together on the day? Pick people at random to open theirs, one at a time.</p>
 					{/if}
 					<button class="btn btn-text" onclick={() => (editing = !editing)} aria-expanded={editing}>{editing ? 'Close' : 'Edit details'}</button>
 				</div>

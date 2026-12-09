@@ -33,7 +33,8 @@ export async function membersOf(santaId: string) {
 			address: santaMember.address,
 			addressByOrganiser: santaMember.addressByOrganiser,
 			joinedAt: santaMember.joinedAt,
-			seenAt: santaMember.seenAt
+			seenAt: santaMember.seenAt,
+			openedAt: santaMember.openedAt
 		})
 		.from(santaMember)
 		.innerJoin(user, eq(user.id, santaMember.userId))

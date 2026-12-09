@@ -572,6 +572,8 @@ export const santa = mysqlTable(
 		status: mysqlEnum('status', ['open', 'drawn']).default('open').notNull(),
 		// Everyone must give a postal address before names can be drawn; their Santa sees it.
 		requireAddress: boolean('require_address').default(false).notNull(),
+		// On the organiser's present-opening page: say who each present was from once it's opened.
+		revealOnOpen: boolean('reveal_on_open').default(false).notNull(),
 		drawnAt: timestamp('drawn_at', { fsp: 3 }),
 		createdAt: created()
 	},
@@ -598,7 +600,9 @@ export const santaMember = mysqlTable(
 		joinedAt: timestamp('joined_at', { fsp: 3 }).defaultNow().notNull(),
 		// When the member themselves first joined or opened this exchange. Null while the organiser
 		// has added them and they haven't signed in and looked yet.
-		seenAt: timestamp('seen_at', { fsp: 3 })
+		seenAt: timestamp('seen_at', { fsp: 3 }),
+		// When the organiser marked this member's present opened on the present-opening page.
+		openedAt: timestamp('opened_at', { fsp: 3 })
 	},
 	(t) => [primaryKey({ columns: [t.santaId, t.userId] }), index('santa_member_user_idx').on(t.userId)]
 );

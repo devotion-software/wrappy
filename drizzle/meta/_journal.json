@@ -211,6 +211,13 @@
       "when": 1796817079059,
       "tag": "0029_findable",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "5",
+      "when": 1796817312216,
+      "tag": "0030_santa_opening",
+      "breakpoints": true
     }
   ]
 }
