@@ -1,6 +1,6 @@
 <script lang="ts">
-	import markLight from '$lib/assets/wrappy-transparent-light.svg';
-	import markDark from '$lib/assets/wrappy-transparent-dark.svg';
+	import markLight from '#lib/assets/wrappy-transparent-light.svg';
+	import markDark from '#lib/assets/wrappy-transparent-dark.svg';
 
 	interface Props {
 		href?: string;
