@@ -25,24 +25,28 @@
 		</form>
 		{#if data.q}
 			<div class="results">
-				{#each data.results as r (r.username)}
+				{#each data.results as r (r.id)}
 					<div class="person">
-						<a href="/u/{r.username}" class="person-link">
-							<Avatar name={r.name} />
-							<span class="who"><span class="write">{r.name}</span><span class="meta">@{r.username} · {r.lists ? plural(r.lists, 'public list') : 'no public lists yet'}</span></span>
-						</a>
+						{#if r.username}
+							<a href="/u/{r.username}" class="person-link">
+								<Avatar name={r.name} />
+								<span class="who"><span class="write">{r.name}</span><span class="meta">@{r.username} · {r.lists ? plural(r.lists, 'public list') : 'no public lists yet'}</span></span>
+							</a>
+						{:else}
+							<span class="person-link"><Avatar name={r.name} /><span class="who"><span class="write">{r.name}</span></span></span>
+						{/if}
 						{#if r.isFriend}
 							<span class="meta added"><Icon name="tick" size={14} strokeWidth={2.4} />Friend</span>
 						{:else}
 							<form method="POST" action="?q={encodeURIComponent(data.q)}&/addFriend" use:enhance={() => async ({ update }) => update({ reset: false })}>
-								<input type="hidden" name="username" value={r.username} />
+								<input type="hidden" name="id" value={r.id} />
 								<button class="btn btn-dark" aria-label="Add {r.name} as a friend"><Icon name="plus" size={16} />Add friend</button>
 							</form>
 						{/if}
-						<a href="/u/{r.username}" class="btn btn-outline">View</a>
+						{#if r.username}<a href="/u/{r.username}" class="btn btn-outline">View</a>{/if}
 					</div>
 				{:else}
-					<p class="empty">No one matches "{data.q}". To find someone without public lists, search for their exact @username.</p>
+					<p class="empty">No one matches "{data.q}". Try part of their name, or their @username.</p>
 				{/each}
 			</div>
 		{/if}

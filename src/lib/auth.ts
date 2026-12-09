@@ -48,6 +48,13 @@ export const auth = betterAuth({
 				required: false,
 				defaultValue: 'GBP',
 				input: false
+			},
+			// Shows up in Friends search by name. Set on the account page.
+			findable: {
+				type: 'boolean',
+				required: false,
+				defaultValue: true,
+				input: false
 			}
 		}
 	},

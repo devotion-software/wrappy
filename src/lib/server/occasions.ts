@@ -105,6 +105,15 @@ async function ownerListFor(event: RequestEvent) {
 	return l;
 }
 
+/** Someone has said a present (an item claim or an idea) is for this occasion. */
+async function hasPresents(occasionId: string): Promise<boolean> {
+	const [[claim], [extra]] = await Promise.all([
+		db.select({ id: itemClaim.itemId }).from(itemClaim).where(eq(itemClaim.occasionId, occasionId)).limit(1),
+		db.select({ id: listExtra.id }).from(listExtra).where(eq(listExtra.occasionId, occasionId)).limit(1)
+	]);
+	return !!claim || !!extra;
+}
+
 async function ownedOccasion(listId: string, id: string) {
 	const [o] = await db
 		.select()
@@ -152,20 +161,31 @@ export const occasionActions = {
 	},
 
 	/**
-	 * Remove an occasion that hasn't been opened. Its presents move to the nearest other unopened
-	 * occasion (guests can change that), so removing one never reveals anything. The last unopened
-	 * occasion can't be removed for the same reason.
+	 * Remove an occasion. Nobody has said a present is for it: it just goes. Otherwise its
+	 * presents have to stay hidden, so:
+	 *  - unopened, with another unopened occasion: they move to the nearest one (guests can change that);
+	 *  - the last unopened one: it stays, as there's nowhere hidden for them to go (dropping the
+	 *    occasion would leave them to "received from", which could show them straight away);
+	 *  - opened: it stays, so Presents received keeps showing what came for it.
+	 * Refusing says only that presents exist, never what they are or who they're from.
 	 */
 	removeOccasion: async (event: RequestEvent) => {
 		const l = await ownerListFor(event);
 		const o = await ownedOccasion(l.id, String((await event.request.formData()).get('occasionId') ?? ''));
-		if (o.openedAt) return fail(400, { occasionError: `You've opened ${o.name} presents, so it stays.` });
+		const used = await hasPresents(o.id);
 		const others = (await listOccasions(l.id)).filter((x) => x.id !== o.id && !x.opened);
-		if (!others.length) return fail(400, { occasionError: 'Add another occasion before removing this one.' });
-		const to = others.find((x) => x.date >= o.occasionDate) ?? others[others.length - 1];
+		if (used && o.openedAt) return fail(400, { occasionError: `You've opened ${o.name} presents, so it stays.` });
+		if (used && !others.length) {
+			return fail(400, {
+				occasionError: `Friends have already got presents for ${o.name}, so it stays. You can rename it or change its date, or add another occasion first.`
+			});
+		}
+		const to = used ? (others.find((x) => x.date >= o.occasionDate) ?? others[others.length - 1]) : null;
 		await db.transaction(async (tx) => {
-			await tx.update(itemClaim).set({ occasionId: to.id }).where(eq(itemClaim.occasionId, o.id));
-			await tx.update(listExtra).set({ occasionId: to.id }).where(eq(listExtra.occasionId, o.id));
+			if (to) {
+				await tx.update(itemClaim).set({ occasionId: to.id }).where(eq(itemClaim.occasionId, o.id));
+				await tx.update(listExtra).set({ occasionId: to.id }).where(eq(listExtra.occasionId, o.id));
+			}
 			await tx.delete(listOccasion).where(eq(listOccasion.id, o.id));
 		});
 		await syncEventDate(l.id);

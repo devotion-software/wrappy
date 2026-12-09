@@ -150,6 +150,25 @@ describe('/giving load', () => {
 	});
 });
 
+describe('/giving private idea prices', () => {
+	it('counts the price I noted on an idea I added, but not one someone else added', async () => {
+		const me = await createUser();
+		const sam = await createUser();
+		const ann = await createUser({ name: 'Ann' });
+		const l = await createList(ann, { title: 'Ann list' });
+		await share(l, me);
+		await db.insert(listExtra).values([
+			{ id: newId(), listId: l.id, userId: me.id, title: 'Gloves', price: '12.50', currency: 'GBP', claimerId: me.id, status: 'buying' },
+			{ id: newId(), listId: l.id, userId: sam.id, title: 'Hat', price: '99.00', currency: 'GBP', claimerId: me.id, status: 'buying' }
+		]);
+		const [p] = await people(me);
+		const byTitle = Object.fromEntries(p.groups[0].presents.map((x) => [x.title, x.cost]));
+		expect(byTitle).toEqual({ Gloves: '12.50', Hat: null });
+		expect(p.spent).toEqual([{ currency: 'GBP', amount: '12.50' }]);
+		expect(p.unpriced).toBe(1);
+	});
+});
+
 describe('/giving setBudget', () => {
 	it('sets, changes and clears a budget for someone I’m getting presents for', async () => {
 		const s = await scene();

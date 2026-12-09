@@ -14,8 +14,15 @@ import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals }) => {
 	const me = locals.user!.id;
-	const [prefs, summary, about, lists] = await Promise.all([getEmailPrefs(me), accountSummary(me), getAbout(me), birthdayLists(me)]);
+	const [prefs, summary, about, lists, [row]] = await Promise.all([
+		getEmailPrefs(me),
+		accountSummary(me),
+		getAbout(me),
+		birthdayLists(me),
+		db.select({ findable: user.findable }).from(user).where(eq(user.id, me))
+	]);
 	return {
+		findable: row?.findable ?? true,
 		emails: REMINDER_KINDS.map((kind) => ({ kind, label: REMINDER_LABELS[kind], on: prefs[kind] })),
 		summary,
 		about,
@@ -33,7 +40,12 @@ export const actions: Actions = {
 		if (!name) return fail(400, { error: 'Add the name your friends know you by.' });
 		if (name.length > 60) return fail(400, { error: 'Keep your name under 60 characters.' });
 		const currency = toCurrency(fd.get('currency'), me.currency);
-		await db.update(user).set({ name, currency }).where(eq(user.id, me.id));
+		// An unticked box isn't submitted, so the hidden field says the form had it.
+		const findable = fd.has('findableField') ? fd.get('findable') === 'on' : undefined;
+		await db
+			.update(user)
+			.set({ name, currency, ...(findable === undefined ? {} : { findable }) })
+			.where(eq(user.id, me.id));
 		if (username && username !== me.username) {
 			const problem = await setUsername(me.id, username);
 			if (problem) return fail(400, { usernameError: problem });

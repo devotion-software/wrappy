@@ -1,6 +1,6 @@
-import { and, asc, eq, inArray } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, like, ne, or, sql } from 'drizzle-orm';
 import { db } from './db';
-import { friend, user } from './db/schema';
+import { friend, list, user } from './db/schema';
 
 /**
  * Friends are one-way, like contacts: adding someone saves them for you without asking them.
@@ -51,6 +51,55 @@ export async function friendIdsAmong(userId: string, ids: string[]): Promise<Set
 		.from(friend)
 		.where(and(eq(friend.userId, userId), inArray(friend.friendId, ids)));
 	return new Set(rows.map((r) => r.id));
+}
+
+export type PersonResult = { id: string; name: string; username: string | null; lists: number };
+
+/**
+ * Find people by name or username, for adding friends. Every word typed has to be in their name
+ * (anywhere) or start their username, so "jo smi" finds Jo Smith. Anyone with an account can turn
+ * up, since few people know each other's usernames, but only names and usernames come back: never
+ * email addresses, and no email lookup (it would tell you who has an account). An exact username
+ * comes first, then names that start with what was typed, then people with public lists.
+ * Anyone can opt out on their account page (user.findable); then only their exact username finds them.
+ */
+export async function searchPeople(meId: string, q: string, limit = 20): Promise<PersonResult[]> {
+	const handle = q.trim().toLowerCase().replace(/^@/, '');
+	const words = handle.split(/\s+/).filter(Boolean).slice(0, 5);
+	if (handle.length < 2 || !words.length) return [];
+	const esc = (s: string) => s.replace(/[%_\\]/g, (c) => `\\${c}`);
+	const lists = sql<number>`count(${list.id})`;
+	const rows = await db
+		.select({ id: user.id, name: user.name, username: user.username, lists })
+		.from(user)
+		.leftJoin(list, and(eq(list.ownerId, user.id), eq(list.visibility, 'public'), isNull(list.santaId), isNull(list.archivedAt)))
+		.where(
+			and(
+				ne(user.id, meId),
+				or(
+					eq(user.username, handle),
+					// People who've turned off "find me by name" only turn up for their exact username.
+					and(eq(user.findable, true), ...words.map((w) => or(like(user.name, `%${esc(w)}%`), like(user.username, `${esc(w)}%`))))
+				)
+			)
+		)
+		.groupBy(user.id, user.name, user.username)
+		.orderBy(
+			sql`${user.username} <=> ${handle} desc`,
+			sql`${user.name} like ${`${esc(words[0])}%`} desc`,
+			sql`${lists} > 0 desc`,
+			asc(user.name),
+			asc(user.id)
+		)
+		.limit(limit);
+	return rows.map((r) => ({ ...r, lists: Number(r.lists) }));
+}
+
+/** The user with this id, if they exist. */
+export async function userExists(id: string): Promise<boolean> {
+	if (!id) return false;
+	const [u] = await db.select({ id: user.id }).from(user).where(eq(user.id, id)).limit(1);
+	return !!u;
 }
 
 /** The user with this username, if any (for add/remove forms that post a username). */

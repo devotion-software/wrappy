@@ -26,6 +26,7 @@ export async function membersOf(santaId: string) {
 		.select({
 			userId: santaMember.userId,
 			name: user.name,
+			username: user.username,
 			email: user.email,
 			listId: santaMember.listId,
 			assignedToId: santaMember.assignedToId,

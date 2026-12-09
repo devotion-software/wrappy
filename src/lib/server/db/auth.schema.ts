@@ -27,6 +27,8 @@ export const user = mysqlTable("user", {
   username: varchar("username", { length: 30 }).unique(),
   // Default currency for new items and Secret Santas (each keeps its own after that).
   currency: varchar("currency", { length: 3 }).default("GBP").notNull(),
+  // Whether people can find them by searching part of their name (an exact username always works).
+  findable: boolean("findable").default(true).notNull(),
 });
 
 export const session = mysqlTable(

@@ -1,7 +1,7 @@
 import { error, fail, redirect } from '@sveltejs/kit';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { db } from '#lib/server/db';
-import { user } from '#lib/server/db/schema';
+import { santaMember, user } from '#lib/server/db/schema';
 import { privateListsSharedWith, publicListsOf } from '#lib/server/lists';
 import { getAbout } from '#lib/server/about';
 import { plural } from '#lib/format';
@@ -18,8 +18,11 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 	const lists = await publicListsOf(u.id);
 	// Only for the person viewing; never in the link preview below.
 	const sharedLists = locals.user ? await privateListsSharedWith(u.id, locals.user) : [];
-	// About me goes to the same people as their lists: anyone who can see at least one.
-	const about = lists.length || sharedLists.length || locals.user?.id === u.id ? await getAbout(u.id) : null;
+	// About me goes to the same people as their lists: anyone who can see at least one, which
+	// includes whoever drew them in a Secret Santa.
+	const canSeeAbout =
+		lists.length || sharedLists.length || locals.user?.id === u.id || (locals.user && (await isSantaOf(locals.user.id, u.id)));
+	const about = canSeeAbout ? await getAbout(u.id) : null;
 	return {
 		profile: { name: u.name, username: u.username!, isMe: false },
 		lists,
@@ -51,3 +54,13 @@ export const actions: Actions = {
 		return { friendRemoved: true };
 	}
 };
+
+/** `giverId` drew `recipientId` in a Secret Santa. */
+async function isSantaOf(giverId: string, recipientId: string): Promise<boolean> {
+	const [row] = await db
+		.select({ santaId: santaMember.santaId })
+		.from(santaMember)
+		.where(and(eq(santaMember.userId, giverId), eq(santaMember.assignedToId, recipientId)))
+		.limit(1);
+	return !!row;
+}

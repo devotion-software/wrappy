@@ -7,6 +7,8 @@ import { getListAccess, usersWhoCanSee, type ListRow } from './access';
 import { newId } from './ids';
 import { openedOccasions, pickOccasion } from './occasions';
 import { needsConfirming } from '#lib/server/confirmed';
+import { normalisePrice } from './linkMeta';
+import { toCurrency } from '#lib/format';
 
 /**
  * Guests' additions that aren't on the list, which the owner never sees on the list page:
@@ -21,6 +23,8 @@ export interface ExtraView {
 	byName: string | null;
 	/** You added it. */
 	mine: boolean;
+	/** What you noted it costs. Only ever sent to whoever added it. */
+	price: { amount: string; currency: string } | null;
 	/** Nobody's getting it yet, or you're getting it, so the adder can still rename or remove it. */
 	editable: boolean;
 	claim: {
@@ -46,6 +50,8 @@ export async function loadExtras(l: ListRow, viewerId: string | null): Promise<E
 		.select({
 			id: listExtra.id,
 			title: listExtra.title,
+			price: listExtra.price,
+			currency: listExtra.currency,
 			userId: listExtra.userId,
 			name: user.name,
 			claimerId: listExtra.claimerId,
@@ -70,6 +76,7 @@ export async function loadExtras(l: ListRow, viewerId: string | null): Promise<E
 			title: r.title,
 			byName: canSee.has(r.userId) ? r.name : null,
 			mine: r.userId === viewerId,
+			price: r.userId === viewerId && r.price !== null ? { amount: r.price, currency: r.currency ?? 'GBP' } : null,
 			editable: !claimed || r.claimerId === viewerId,
 			claim: claimed
 				? {
@@ -112,6 +119,15 @@ async function extraOn(listId: string, fd: FormData) {
 const isClaimed = (x: { claimerId: string | null; status: string | null }) => !!x.claimerId && !!x.status;
 const isOpened = async (occasionId: string | null) => !!occasionId && (await openedOccasions([occasionId])).has(occasionId);
 
+/** The optional price field: blank clears it. In the adder's own currency. */
+function cleanPrice(fd: FormData, currency: string | null | undefined): { price: string | null; currency: string | null } | { error: string } {
+	const raw = String(fd.get('price') ?? '').trim();
+	if (!raw) return { price: null, currency: null };
+	const price = normalisePrice(raw);
+	if (price === null) return { error: 'Enter the price as a number, like 12.50.' };
+	return { price, currency: toCurrency(fd.get('currency'), currency ?? null) };
+}
+
 function cleanTitle(fd: FormData): { title: string } | { error: string } {
 	const title = String(fd.get('title') ?? '').trim();
 	if (!title) return { error: 'Say what it is.' };
@@ -126,6 +142,8 @@ export const extraActions = {
 		const fd = await event.request.formData();
 		const t = cleanTitle(fd);
 		if ('error' in t) return extraFail(t.error);
+		const p = cleanPrice(fd, me.currency);
+		if ('error' in p) return extraFail(p.error);
 		const idea = fd.get('as') === 'idea';
 		const occ = idea ? { occasionId: null } : await pickOccasion(l.id, fd.get('occasionId'));
 		if ('error' in occ) return extraFail(occ.error);
@@ -139,6 +157,8 @@ export const extraActions = {
 			listId: l.id,
 			userId: me.id,
 			title: t.title,
+			price: p.price,
+			currency: p.currency,
 			...(idea ? {} : { claimerId: me.id, status: 'bought' as const, occasionId: occ.occasionId })
 		});
 		return { extraAdded: true };
@@ -153,6 +173,9 @@ export const extraActions = {
 		if (isClaimed(x) && x.claimerId !== me.id) return extraFail("Someone's getting this now, so it stays as it is.", x.id);
 		const t = cleanTitle(fd);
 		if ('error' in t) return extraFail(t.error, x.id);
+		// Forms without a price field (older pages) leave it as it is.
+		const p = fd.has('price') ? cleanPrice(fd, x.currency ?? event.locals.user!.currency) : { price: x.price, currency: x.currency };
+		if ('error' in p) return extraFail(p.error, x.id);
 		let occasionId = x.occasionId;
 		if (isClaimed(x) && fd.has('occasionId') && String(fd.get('occasionId')) !== (x.occasionId ?? '')) {
 			if (await isOpened(x.occasionId)) return extraFail('Those presents have been opened, so it stays where it is.', x.id);
@@ -160,7 +183,7 @@ export const extraActions = {
 			if ('error' in occ) return extraFail(occ.error, x.id);
 			occasionId = occ.occasionId;
 		}
-		await db.update(listExtra).set({ title: t.title, occasionId }).where(eq(listExtra.id, x.id));
+		await db.update(listExtra).set({ title: t.title, price: p.price, currency: p.currency, occasionId }).where(eq(listExtra.id, x.id));
 		return { extraEdited: x.id };
 	},
 

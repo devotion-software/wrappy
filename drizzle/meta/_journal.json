@@ -197,6 +197,20 @@
       "when": 1796566567529,
       "tag": "0027_claim_with",
       "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "5",
+      "when": 1796813942235,
+      "tag": "0028_extra_price",
+      "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "5",
+      "when": 1796817079059,
+      "tag": "0029_findable",
+      "breakpoints": true
     }
   ]
 }

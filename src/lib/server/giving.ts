@@ -22,7 +22,7 @@ export interface GivingPresent {
 	id: string;
 	title: string;
 	status: ClaimStatus;
-	/** What it costs the viewer: the item's price, or their share of a group gift. Ideas have none. */
+	/** What it costs the viewer: the item's price, their share of a group gift, or the price they noted on an idea they added. */
 	cost: string | null;
 	currency: string;
 	/** Group gifts: what the viewer is putting in towards the whole price. */
@@ -306,13 +306,15 @@ export async function loadGiving(me: { id: string; email: string }): Promise<Giv
 	}
 	for (const { extra: x, list: l, ownerName } of ideas) {
 		const seen = visible.has(l.id);
+		// A price noted by whoever added it is theirs alone, so it only counts when that's me.
+		const priced = x.userId === me.id && x.price !== null;
 		raw.push({
 			kind: 'idea',
 			id: x.id,
 			title: x.title,
 			status: x.status!,
-			cost: null,
-			currency: toCurrency(null),
+			cost: priced ? x.price : null,
+			currency: priced && x.currency ? x.currency : toCurrency(null),
 			group: null,
 			cover: null,
 			link: null,

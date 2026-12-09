@@ -2,7 +2,8 @@ import { error, fail, redirect } from '@sveltejs/kit';
 import { eq } from 'drizzle-orm';
 import { db } from '#lib/server/db';
 import { friendGroup } from '#lib/server/db/schema';
-import { deleteGroup, groupForMember, groupMembers, leaveGroup, parseGroupName, removeMember } from '#lib/server/groups';
+import { deleteGroup, groupForMember, groupMembers, isMember, leaveGroup, parseGroupName, removeMember } from '#lib/server/groups';
+import { addFriend, friendIdsAmong } from '#lib/server/friends';
 import { newToken } from '#lib/server/ids';
 import { sendGroupInviteEmail } from '#lib/server/email';
 import { takeGroupInviteBudget } from '#lib/server/rateLimit';
@@ -13,11 +14,15 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 	const me = locals.user!;
 	const g = await groupForMember(params.id, me.id);
 	const members = await groupMembers(g.id);
+	const friends = await friendIdsAmong(
+		me.id,
+		members.map((m) => m.id)
+	);
 	return {
 		group: { id: g.id, name: g.name, joinToken: g.joinToken },
 		isOwner: g.ownerId === me.id,
 		ownerId: g.ownerId,
-		members: members.map((m) => ({ id: m.id, name: m.name, username: m.username }))
+		members: members.map((m) => ({ id: m.id, name: m.name, username: m.username, isFriend: friends.has(m.id) }))
 	};
 };
 
@@ -51,6 +56,17 @@ export const actions: Actions = {
 			url: `${event.url.origin}/groups/join/${g.joinToken}`
 		}).catch(() => {});
 		return { invited: email };
+	},
+
+	/** Add someone in the group to your friends (one-way, as on the Friends page). */
+	addFriend: async (event) => {
+		const me = event.locals.user!;
+		const g = await memberGroup(event);
+		const userId = String((await event.request.formData()).get('userId') ?? '');
+		if (userId === me.id) return fail(400, { friendError: "That's you." });
+		if (!(await isMember(g.id, userId))) return fail(404, { friendError: "They're not in this group." });
+		await addFriend(me.id, userId);
+		return { friendAdded: userId };
 	},
 
 	leave: needsConfirming(async (event) => {

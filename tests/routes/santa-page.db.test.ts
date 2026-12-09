@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { and, eq } from 'drizzle-orm';
 import { db } from '#lib/server/db';
-import { item, itemList, list, santa, santaExclusion, santaMember } from '#lib/server/db/schema';
+import { item, itemList, list, santa, santaExclusion, santaMember, user } from '#lib/server/db/schema';
+import { saveAbout } from '#lib/server/about';
 import {
 	addSantaMember,
 	createItem,
@@ -9,6 +10,7 @@ import {
 	createSanta,
 	createUser,
 	setDrawn,
+	uniq,
 	type TestUser
 } from '../helpers/fixtures';
 import { fakeEvent, ok, outcome } from '../helpers/event';
@@ -73,7 +75,7 @@ describe('/santa/[id] load', () => {
 			{ id: b.id, name: 'Bob', joined: true },
 			{ id: c.id, name: 'Cat', joined: true }
 		]);
-		expect(data.recipient).toEqual({ name: 'Bob', listId: lb.id, address: null });
+		expect(data.recipient).toEqual({ name: 'Bob', username: null, listId: lb.id, address: null, about: null });
 		expect(JSON.stringify(data)).not.toContain('assignedToId');
 		expect(data.organiser).toBeNull();
 		expect(data.santa.status).toBe('drawn');
@@ -371,7 +373,7 @@ describe('addresses', () => {
 			[b, c],
 			[c, a]
 		]);
-		expect((await ok<any>(() => load(ev(a, s.id)))).recipient).toEqual({ name: 'Bob', listId: lb.id, address: '1 High St\nLeeds' });
+		expect((await ok<any>(() => load(ev(a, s.id)))).recipient).toEqual({ name: 'Bob', username: null, listId: lb.id, address: '1 High St\nLeeds', about: null });
 		expect(JSON.stringify(await ok(() => load(ev(c, s.id))))).not.toContain('High St');
 		const orgData = await ok<any>(() => load(ev(org, s.id)));
 		expect(JSON.stringify(orgData)).not.toContain('High St');
@@ -419,5 +421,27 @@ describe('addresses', () => {
 		const { s, org } = await scene();
 		await ok(() => actions.update(ev(org, s.id, { name: 'Office', currency: 'GBP', requireAddress: 'on' })));
 		expect((await getS(s.id)).requireAddress).toBe(true);
+	});
+});
+
+describe('/santa/[id] recipient profile', () => {
+	it('gives my recipient’s username and About me, and nobody else’s', async () => {
+		const { s, a, b, c } = await scene();
+		await db.update(user).set({ username: `bob${uniq()}` }).where(eq(user.id, b.id));
+		await saveAbout(b.id, { sizes: 'M', colours: 'Green', likes: null, avoid: 'Candles', birthday: null });
+		await saveAbout(c.id, { sizes: 'S', colours: null, likes: null, avoid: null, birthday: null });
+		await setDrawn(s, [
+			[a, b],
+			[b, c],
+			[c, a]
+		]);
+		const data = await ok<any>(() => load(ev(a, s.id)));
+		expect(data.recipient).toMatchObject({
+			name: 'Bob',
+			username: expect.stringMatching(/^bob/),
+			about: { sizes: 'M', colours: 'Green', likes: null, avoid: 'Candles', birthday: null }
+		});
+		// Cat's About me isn't sent to Ann: she isn't buying for Cat.
+		expect(JSON.stringify(data)).not.toContain('"S"');
 	});
 });

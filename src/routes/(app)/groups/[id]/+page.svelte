@@ -70,12 +70,23 @@
 			<ul class="members">
 				{#each data.members as m (m.id)}
 					<li class="member">
-						<Avatar name={m.name} />
-						<span class="who">
-							<span class="write">{m.name}{m.id === me ? ' (you)' : ''}</span>
-							<span class="meta">{m.username ? `@${m.username}` : ''}{m.id === data.ownerId ? `${m.username ? ' · ' : ''}runs the group` : ''}</span>
-						</span>
-						{#if m.username && m.id !== me}<a class="btn btn-text" href="/u/{m.username}">Lists</a>{/if}
+						<svelte:element this={m.username ? 'a' : 'span'} href={m.username ? `/u/${m.username}` : undefined} class="person-link">
+							<Avatar name={m.name} />
+							<span class="who">
+								<span class="write">{m.name}{m.id === me ? ' (you)' : ''}</span>
+								<span class="meta">{m.username ? `@${m.username}` : ''}{m.id === data.ownerId ? `${m.username ? ' · ' : ''}runs the group` : ''}</span>
+							</span>
+						</svelte:element>
+						{#if m.id !== me}
+							{#if m.isFriend}
+								<span class="meta added"><Icon name="tick" size={14} strokeWidth={2.4} />Friend</span>
+							{:else}
+								<form method="POST" action="?/addFriend" use:enhance={() => async ({ update }) => update({ reset: false })}>
+									<input type="hidden" name="userId" value={m.id} />
+									<button class="btn btn-outline" aria-label="Add {m.name} as a friend"><Icon name="plus" size={16} />Add friend</button>
+								</form>
+							{/if}
+						{/if}
 						{#if data.isOwner && m.id !== me}
 							<form method="POST" action="?/remove" use:enhance={confirmFirst(`Remove ${m.name} from ${g.name}? They'll no longer see lists shared with the group.`)}>
 								<input type="hidden" name="userId" value={m.id} />
@@ -85,6 +96,7 @@
 					</li>
 				{/each}
 			</ul>
+			{#if form?.friendError}<p class="field-error" role="alert">{form.friendError}</p>{/if}
 
 			<p class="copy tip">
 				To share a list with everyone here, open the list, choose <strong>Share</strong>, and pick {g.name}.
@@ -199,6 +211,23 @@
 		gap: 12px;
 		padding: 12px 0;
 		border-bottom: 1px solid var(--rule);
+	}
+	.person-link {
+		flex: 1;
+		min-width: 0;
+		display: flex;
+		align-items: center;
+		gap: 12px;
+		text-decoration: none;
+		color: var(--ink);
+	}
+	.member form {
+		margin: 0;
+	}
+	.added {
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
 	}
 	.who {
 		flex: 1;

@@ -57,6 +57,16 @@
 				</p>
 			</div>
 			<div class="field">
+				<input type="hidden" name="findableField" value="1" />
+				<label class="check-row">
+					<input type="checkbox" name="findable" checked={data.findable} />
+					<span>Let people find me by name in Friends search</span>
+				</label>
+				<p class="meta">
+					{#if data.user?.username}Turned off, people can still find you by typing your exact @username.{:else}Turned off, nobody can find you in search until you pick a username and they type it exactly.{/if}
+				</p>
+			</div>
+			<div class="field">
 				<label for="currency">Currency</label>
 				<select id="currency" name="currency" class="line-input select">
 					{#each CURRENCIES as c (c)}<option value={c} selected={(data.user?.currency ?? 'GBP') === c}>{c}</option>{/each}
@@ -235,6 +245,20 @@
 </main>
 
 <style>
+	.check-row {
+		display: flex;
+		align-items: center;
+		gap: 12px;
+		min-height: 44px;
+		font-size: 15px;
+		cursor: pointer;
+	}
+	.check-row input {
+		width: 18px;
+		height: 18px;
+		accent-color: var(--gold);
+		flex: none;
+	}
 	.page {
 		padding-top: 40px;
 		padding-bottom: 80px;

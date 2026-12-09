@@ -3,7 +3,7 @@ import { addSantaMember, createList, createSanta, createUser, share, uniq, view 
 import { fakeEvent, ok } from '../helpers/event';
 import { actions, load } from '../../src/routes/(app)/friends/+page.server';
 import { db } from '#lib/server/db';
-import { list } from '#lib/server/db/schema';
+import { list, user } from '#lib/server/db/schema';
 import { eq } from 'drizzle-orm';
 
 const search = (me: any, q: string) => ok<any>(() => (load as any)(fakeEvent({ user: me, path: `/friends?q=${encodeURIComponent(q)}` })));
@@ -29,8 +29,8 @@ describe('/friends search', () => {
 		const byUser = await findable(`Bob Jones`, `${tag}bob`);
 		const res = await search(me, tag);
 		expect(res.results).toEqual([
-			{ name: byName.name, username: byName.username, lists: 2, isFriend: false },
-			{ name: 'Bob Jones', username: byUser.username, lists: 1, isFriend: false }
+			{ id: byName.id, name: byName.name, username: byName.username, lists: 2, isFriend: false },
+			{ id: byUser.id, name: 'Bob Jones', username: byUser.username, lists: 1, isFriend: false }
 		]);
 		// Usernames match only as a prefix; "@" is ignored.
 		expect((await search(me, `@${tag}`)).results.map((r: any) => r.username)).toContain(byUser.username);
@@ -44,16 +44,31 @@ describe('/friends search', () => {
 		expect((await search(me, tag.toUpperCase())).results).toHaveLength(1);
 	});
 
-	it('excludes me, people without a username, and people with no public non-Santa lists', async () => {
+	it('excludes me, but finds people without a username or public lists', async () => {
 		const tag = uniq();
 		const me = await findable(`Me ${tag}`, `me${uniq()}`);
-		await findable(`NoHandle ${tag}`, null as any);
+		const noHandle = await createUser({ name: `NoHandle ${tag}` });
 		const privateOnly = await createUser({ name: `Private ${tag}`, username: `pv${uniq()}` });
 		await createList(privateOnly);
 		const santaOnly = await createUser({ name: `Santa ${tag}`, username: `sn${uniq()}` });
 		const sl = await addSantaMember(await createSanta(await createUser()), santaOnly);
 		await db.update(list).set({ visibility: 'public' }).where(eq(list.id, sl.id));
-		expect((await search(me, tag)).results).toEqual([]);
+		expect((await search(me, tag)).results).toEqual([
+			{ id: noHandle.id, name: noHandle.name, username: null, lists: 0, isFriend: false },
+			{ id: privateOnly.id, name: privateOnly.name, username: privateOnly.username, lists: 0, isFriend: false },
+			// A Secret Santa list doesn't count as a public list.
+			{ id: santaOnly.id, name: santaOnly.name, username: santaOnly.username, lists: 0, isFriend: false }
+		]);
+	});
+
+	it('finds people by part of their name, every word anywhere in it', async () => {
+		const tag = uniq();
+		const me = await createUser();
+		const jo = await createUser({ name: `Joanna ${tag}smith` });
+		await createUser({ name: `Joanna ${tag}jones` });
+		expect((await search(me, `jo ${tag}sm`)).results.map((r: any) => r.id)).toEqual([jo.id]);
+		expect((await search(me, `${tag}SMITH joanna`)).results.map((r: any) => r.id)).toEqual([jo.id]);
+		expect((await search(me, `Joanna ${tag}`)).results).toHaveLength(2);
 	});
 
 	it('finds anyone by their exact username, even with no public lists', async () => {
@@ -62,11 +77,31 @@ describe('/friends search', () => {
 		const friend = await createUser({ name: `Quiet ${tag}`, username: `qt${tag}` });
 		await createList(friend);
 		const res = await search(me, `@QT${tag}`);
-		expect(res.results).toEqual([{ name: friend.name, username: friend.username, lists: 0, isFriend: false }]);
+		expect(res.results).toEqual([{ id: friend.id, name: friend.name, username: friend.username, lists: 0, isFriend: false }]);
 		expect((await search(me, `qt${tag}`)).results).toHaveLength(1);
-		// Partial matches still only find people with public lists.
-		expect((await search(me, `qt${tag.slice(0, -1)}`)).results).toEqual([]);
-		expect((await search(me, `Quiet ${tag}`)).results).toEqual([]);
+		// Partial matches find them too.
+		expect((await search(me, `qt${tag.slice(0, -1)}`)).results).toHaveLength(1);
+		expect((await search(me, `Quiet ${tag}`)).results).toHaveLength(1);
+	});
+
+	it('leaves out people who opted out of name search, unless their exact username is typed', async () => {
+		const tag = uniq();
+		const me = await createUser();
+		const hidden = await createUser({ name: `Hidden ${tag}`, username: `hd${tag}` });
+		await createList(hidden, { visibility: 'public' });
+		await db.update(user).set({ findable: false }).where(eq(user.id, hidden.id));
+		expect((await search(me, `Hidden ${tag}`)).results).toEqual([]);
+		expect((await search(me, `hd${tag.slice(0, -1)}`)).results).toEqual([]);
+		expect((await search(me, `@hd${tag}`)).results.map((r: any) => r.id)).toEqual([hidden.id]);
+	});
+
+	it('puts names that start with what was typed before other matches, then people with public lists', async () => {
+		const tag = uniq();
+		const me = await createUser();
+		const inside = await findable(`Aa x${tag}`, `in${uniq()}`);
+		const starts = await createUser({ name: `${tag} Zz` });
+		const quiet = await createUser({ name: `Ab x${tag}` });
+		expect((await search(me, tag)).results.map((r: any) => r.id)).toEqual([starts.id, inside.id, quiet.id]);
 	});
 
 	it('puts an exact username match first', async () => {
@@ -132,13 +167,29 @@ describe('/friends adding friends', () => {
 		await act(me, 'addFriend', { username: `@${pal.username}` });
 
 		const res = await search(me, tag);
-		expect(res.results).toEqual([{ name: pal.name, username: pal.username, lists: 1, isFriend: true }]);
+		expect(res.results).toEqual([{ id: pal.id, name: pal.name, username: pal.username, lists: 1, isFriend: true }]);
 		expect(res.friends).toEqual([{ id: pal.id, name: pal.name, username: pal.username }]);
 		// One-way: they don't get me as a friend.
 		expect((await search(pal, 'zz')).friends).toEqual([]);
 
 		await act(me, 'removeFriend', { id: pal.id });
 		expect((await search(me, tag)).friends).toEqual([]);
+	});
+
+	it('adds by id from search, so people without a username can be added', async () => {
+		const me = await createUser();
+		const pal = await createUser({ name: `NoHandle ${uniq()}` });
+		expect(await act(me, 'addFriend', { id: pal.id })).toEqual({ friendAdded: pal.id });
+		expect((await search(me, '')).friends).toEqual([{ id: pal.id, name: pal.name, username: null }]);
+		const { outcome } = await import('../helpers/event');
+		expect(await outcome(() => (actions as any).addFriend(fakeEvent({ user: me, path: '/friends', form: { id: 'nobody' } })))).toMatchObject({
+			kind: 'fail',
+			status: 404
+		});
+		expect(await outcome(() => (actions as any).addFriend(fakeEvent({ user: me, path: '/friends', form: { id: me.id } })))).toMatchObject({
+			kind: 'fail',
+			status: 400
+		});
 	});
 
 	it('refuses unknown usernames and myself', async () => {

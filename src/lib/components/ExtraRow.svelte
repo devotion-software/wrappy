@@ -7,6 +7,7 @@
 	import { writeIn } from '#lib/motion';
 	import { announce, actionName } from '#lib/announce.svelte';
 	import type { ExtraView } from '#lib/server/extras';
+	import { formatPrice } from '#lib/format';
 
 	/** One thing a guest added that isn't on the list: an idea anyone can get, or a present someone's got. */
 	interface Props {
@@ -26,6 +27,7 @@
 	const forName = (id: string | null | undefined) => (id && occasionNames[id] ? `for ${occasionNames[id]}` : '');
 	// Something you added as already got needs no "idea from you": the note says you bought it.
 	const from = $derived(x.mine && claim?.mine ? '' : x.mine ? 'idea from you' : x.byName ? `idea from ${x.byName}` : 'idea');
+	const price = $derived(x.price ? formatPrice(x.price.amount, x.price.currency) : null);
 	const note = $derived.by(() => {
 		if (!claim) return '';
 		if (claim.mine) return claim.status === 'bought' ? 'bought by you' : "you're getting this";
@@ -90,6 +92,18 @@
 				required
 				onkeydown={(e) => e.key === 'Escape' && (editing = false)}
 			/>
+			<label for="extra-edit-price-{x.id}" class="sr-only">Price (only you can see it)</label>
+			<input
+				id="extra-edit-price-{x.id}"
+				name="price"
+				class="line-input price-input"
+				inputmode="decimal"
+				autocomplete="off"
+				placeholder="Price"
+				title="Only you can see this"
+				value={x.price?.amount ?? ''}
+			/>
+			{#if x.price}<input type="hidden" name="currency" value={x.price.currency} />{/if}
 			{#if canMove && claim}
 				<label for="extra-edit-occ-{x.id}" class="sr-only">Which occasion is it for?</label>
 				<select id="extra-edit-occ-{x.id}" name="occasionId" class="line-input occ">
@@ -103,7 +117,7 @@
 	{:else}
 		<div class="body">
 			<span class="write title" class:struck={!!claim && !claim.mine}>{x.title}</span>
-			{#if from}<span class="meta">{from}</span>{/if}
+			{#if from || price}<span class="meta">{[from, price && `${price} (only you see this)`].filter(Boolean).join(' · ')}</span>{/if}
 		</div>
 		<div class="actions">
 			{#if !claim}
@@ -178,6 +192,10 @@
 		min-width: 0;
 		display: flex;
 		flex-direction: column;
+	}
+	.price-input {
+		width: 7em;
+		flex: 0 0 auto;
 	}
 	.title {
 		font-size: 22px;

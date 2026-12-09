@@ -155,3 +155,25 @@ describe('/groups/join/[token]', () => {
 		expect(await join(zoe, 'old')).toMatchObject({ kind: 'error', status: 404 });
 	});
 });
+
+describe('Groups: adding people as friends', () => {
+	it('adds someone in the group as a friend, and shows who is already one', async () => {
+		const { meg, sam, g } = await family();
+		const before = await ok<any>(() => (groupLoad as any)(fakeEvent({ user: sam, params: { id: g.id } })));
+		expect(before.members.find((m: any) => m.id === meg.id)).toMatchObject({ username: meg.username, isFriend: false });
+		expect(await act('addFriend', sam, g.id, { userId: meg.id })).toMatchObject({ kind: 'ok' });
+		const after = await ok<any>(() => (groupLoad as any)(fakeEvent({ user: sam, params: { id: g.id } })));
+		expect(after.members.find((m: any) => m.id === meg.id).isFriend).toBe(true);
+		// One-way: Meg hasn't added Sam.
+		const megs = await ok<any>(() => (groupLoad as any)(fakeEvent({ user: meg, params: { id: g.id } })));
+		expect(megs.members.find((m: any) => m.id === sam.id).isFriend).toBe(false);
+	});
+
+	it('only adds people in the group, and not yourself', async () => {
+		const { sam, g } = await family();
+		const stranger = await createUser();
+		expect(await act('addFriend', sam, g.id, { userId: stranger.id })).toMatchObject({ kind: 'fail', status: 404 });
+		expect(await act('addFriend', sam, g.id, { userId: sam.id })).toMatchObject({ kind: 'fail', status: 400 });
+		expect(await act('addFriend', stranger, g.id, { userId: sam.id })).toMatchObject({ kind: 'error', status: 404 });
+	});
+});

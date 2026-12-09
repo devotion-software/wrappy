@@ -93,6 +93,12 @@
 	const openOccasions = $derived(data.occasions.filter((o) => !o.opened));
 	const defaultOccasion = $derived(data.suggestedOccasion);
 	const occasionLabel = (id: string | null) => (id && data.occasionNames[id] ? ` · for ${data.occasionNames[id]}` : '');
+	const confirmRemoveOcc = (name: string) =>
+		askFirst(
+			`Remove ${name} from this list?${openOccasions.length > 1 ? ' Anything friends have already got for it moves to your next occasion.' : ''}`,
+			{ yes: 'Remove' },
+			busyEnhance
+		);
 	const confirmOpen =
 		(name: string) =>
 		askFirst(`Opened your ${name} presents? You'll see what was bought for ${name}, and this can't be undone.`, { yes: "Yes, I've opened them" }, busyEnhance);
@@ -237,8 +243,9 @@
 		<div>
 			<h1 class="hand">{data.list.title}</h1>
 			<p class="sub">
-				{[
-					data.isOwner ? 'Your list' : `${data.owner.name}'s list`,
+				{#if !data.isOwner && data.owner.username}<a href="/u/{data.owner.username}" class="owner-link">{data.owner.name}'s list</a
+					>{' · '}{/if}{[
+					data.isOwner ? 'Your list' : data.owner.username ? null : `${data.owner.name}'s list`,
 					data.occasions.length
 						? data.occasions.map((o) => `${o.name} ${formatDate(o.date)}`).join(', ')
 						: formatDate(data.list.eventDate),
@@ -397,6 +404,16 @@
 							autocomplete="off"
 							placeholder="An idea, or something you got {firstName}…"
 							required
+						/>
+						<label for="extra-price" class="sr-only">Price (optional, only you can see it)</label>
+						<input
+							id="extra-price"
+							name="price"
+							class="line-input dashed extra-price"
+							inputmode="decimal"
+							autocomplete="off"
+							placeholder="Price"
+							title="Optional. Only you can see this, and it counts on Presents I'm giving."
 						/>
 						{#if openOccasions.length > 1}
 							<label for="extra-occ" class="sr-only">If you got it, which occasion is it for?</label>
@@ -573,13 +590,11 @@
 										<input type="hidden" name="occasionId" value={o.id} />
 										<button class="btn btn-text" disabled={busy || !app.ready}>Opened them</button>
 									</form>
-									{#if openOccasions.length > 1}
-										<form method="POST" action="?/removeOccasion" use:enhance={busyEnhance}>
-											<input type="hidden" name="occasionId" value={o.id} />
-											<button class="btn btn-icon" aria-label="Remove {o.name}" disabled={busy}><Icon name="trash" size={16} /></button>
-										</form>
-									{/if}
 								{/if}
+								<form method="POST" action="?/removeOccasion" use:enhance={confirmRemoveOcc(o.name)}>
+									<input type="hidden" name="occasionId" value={o.id} />
+									<button class="btn btn-icon" aria-label="Remove {o.name}" disabled={busy || !app.ready}><Icon name="trash" size={16} /></button>
+								</form>
 							</div>
 							{/if}
 						{/each}
@@ -737,6 +752,10 @@
 		margin: 10px 0 0;
 		font-size: 15px;
 		color: var(--ink2);
+	}
+	.owner-link {
+		color: var(--ink);
+		font-weight: 600;
 	}
 	.banner {
 		margin: 8px 0 6px;
@@ -1022,6 +1041,11 @@
 		height: 40px;
 		font-size: 19px;
 	}
+	.extra-price {
+		width: 6.5em;
+		height: 40px;
+		font-size: 17px;
+	}
 	.occ {
 		height: 40px;
 		font-size: 15px;
@@ -1029,18 +1053,19 @@
 	}
 	.occasion {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
-		gap: 8px;
+		gap: 4px 8px;
 		padding: 8px 0;
 		border-bottom: 1px solid var(--rule);
 		font-size: 15px;
 	}
 	.occ-name {
-		flex: 1;
+		flex: 1 1 90px;
 		min-width: 0;
 		display: flex;
 		flex-direction: column;
-		overflow-wrap: anywhere;
+		overflow-wrap: break-word;
 	}
 	.occ-add {
 		display: flex;

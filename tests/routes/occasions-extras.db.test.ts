@@ -156,6 +156,37 @@ describe('occasions', () => {
 		expect(await act('removeOccasion', meg, l, { occasionId: xmas.id })).toMatchObject({ kind: 'fail' });
 	});
 
+	it('removes any occasion nobody has got a present for, even the last one', async () => {
+		const { meg, l, bday, xmas } = await scene();
+		expect((await act('removeOccasion', meg, l, { occasionId: bday.id })).kind).toBe('ok');
+		expect((await act('removeOccasion', meg, l, { occasionId: xmas.id })).kind).toBe('ok');
+		expect(await occasionsOf(l)).toEqual([]);
+		// The list keeps the last date it had.
+		const [row] = await db.select().from(list).where(eq(list.id, l.id));
+		expect(row.eventDate).toBe('2099-12-25');
+	});
+
+	it('removes an opened occasion with no presents, but keeps one with presents', async () => {
+		const { meg, sam, l, bday, xmas, scarf } = await scene();
+		await act('openOccasion', meg, l, { occasionId: bday.id });
+		expect((await act('removeOccasion', meg, l, { occasionId: bday.id })).kind).toBe('ok');
+		await act('bought', sam, l, { itemId: scarf.id, occasionId: xmas.id });
+		await act('addOccasion', meg, l, { name: 'Easter', date: '2100-04-01' });
+		await act('openOccasion', meg, l, { occasionId: xmas.id });
+		expect(await act('removeOccasion', meg, l, { occasionId: xmas.id })).toMatchObject({ kind: 'fail' });
+		expect((await occasionsOf(l)).map((o) => o.id)).toContain(xmas.id);
+	});
+
+	it('keeps the last unopened occasion when an idea is for it', async () => {
+		const { meg, sam, l, bday, xmas } = await scene();
+		expect((await act('addExtra', sam, l, { title: 'Gloves', as: 'got', occasionId: xmas.id })).kind).toBe('ok');
+		expect((await act('removeOccasion', meg, l, { occasionId: bday.id })).kind).toBe('ok');
+		const refused = await act('removeOccasion', meg, l, { occasionId: xmas.id });
+		expect(refused).toMatchObject({ kind: 'fail' });
+		// Says presents exist, never what or who.
+		expect(JSON.stringify(refused)).not.toMatch(/Gloves|Sam/);
+	});
+
 	it('shows guests which occasion a present is for', async () => {
 		const { sam, ann, l, xmas, scarf } = await scene();
 		await act('claim', sam, l, { itemId: scarf.id, occasionId: xmas.id });
@@ -266,6 +297,26 @@ describe('ideas not on the list', () => {
 
 		expect((await act('boughtExtra', ann, l, { extraId: x.id })).kind).toBe('ok');
 		expect((await extras(l))[0]).toMatchObject({ claimerId: ann.id, status: 'bought', occasionId: bday.id });
+	});
+
+	it('keeps a price on an idea that only the person who added it sees', async () => {
+		const { meg, sam, ann, l } = await scene();
+		expect((await act('addExtra', sam, l, { title: 'Gloves', as: 'idea', price: '£12.50' })).kind).toBe('ok');
+		const [x] = await extras(l);
+		expect(x).toMatchObject({ price: '12.50', currency: sam.currency });
+		expect((await loadList(sam, l)).extras[0].price).toEqual({ amount: '12.50', currency: sam.currency });
+		expect((await loadList(ann, l)).extras[0].price).toBeNull();
+		expect(JSON.stringify(await loadList(ann, l))).not.toContain('12.50');
+		expect(JSON.stringify(await loadList(meg, l))).not.toContain('12.50');
+
+		// Editing changes or clears it; a form without the field leaves it alone.
+		expect((await act('editExtra', sam, l, { extraId: x.id, title: 'Gloves', price: '15' })).kind).toBe('ok');
+		expect((await extras(l))[0].price).toBe('15.00');
+		expect((await act('editExtra', sam, l, { extraId: x.id, title: 'Warm gloves' })).kind).toBe('ok');
+		expect((await extras(l))[0].price).toBe('15.00');
+		expect((await act('editExtra', sam, l, { extraId: x.id, title: 'Warm gloves', price: '' })).kind).toBe('ok');
+		expect((await extras(l))[0].price).toBeNull();
+		expect(await act('addExtra', sam, l, { title: 'Hat', as: 'idea', price: 'lots' })).toMatchObject({ kind: 'fail' });
 	});
 
 	it('needs an occasion to claim when there is a choice, but not to add an idea', async () => {

@@ -4,7 +4,10 @@
 	import Avatar from '#lib/components/ui/Avatar.svelte';
 	import ListCard from '#lib/components/ListCard.svelte';
 	import SantaNote from '#lib/components/SantaNote.svelte';
+	import StickyNote from '#lib/components/ui/StickyNote.svelte';
 	import { formatDate, plural } from '#lib/format';
+	import { enhance } from '$app/forms';
+	import { slide } from 'svelte/transition';
 
 	let { data } = $props();
 	const firstName = $derived(data.user?.name.split(' ')[0] ?? '');
@@ -25,6 +28,24 @@
 				{/if}
 			</p>
 		</div>
+
+		{#if data.askForAbout}
+			<div class="about-nudge" out:slide>
+				<StickyNote tilt={-0.6} padding="20px 24px">
+					<p class="hand nudge-title">Help friends choose</p>
+					<p class="nudge-copy">
+						Add your sizes, favourite colours, what you love and what's best avoided. Everyone who can see your lists sees it,
+						and so does your Secret Santa.
+					</p>
+					<div class="nudge-actions">
+						<a href="/account#about" class="btn btn-dark"><Icon name="edit" size={16} />Fill in About me</a>
+						<form method="POST" action="?/hideAboutNudge" use:enhance>
+							<button class="btn btn-text">Not now</button>
+						</form>
+					</div>
+				</StickyNote>
+			</div>
+		{/if}
 
 		<section class="block">
 			<div class="head">
@@ -124,6 +145,29 @@
 		display: flex;
 		flex-direction: column;
 		gap: 20px;
+	}
+	.about-nudge {
+		max-width: 560px;
+		margin-top: -16px;
+	}
+	.nudge-title {
+		margin: 0;
+		font-size: 30px;
+	}
+	.nudge-copy {
+		margin: 6px 0 14px;
+		font-size: 15px;
+		line-height: 1.5;
+		color: var(--ink2);
+	}
+	.nudge-actions {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 8px 12px;
+	}
+	.nudge-actions form {
+		margin: 0;
 	}
 	.head {
 		display: flex;

@@ -8,8 +8,10 @@
 		about: About;
 		/** First name, for the heading. */
 		name: string;
+		/** Without its own sheet, to sit inside another card. */
+		plain?: boolean;
 	}
-	let { about, name }: Props = $props();
+	let { about, name, plain = false }: Props = $props();
 
 	const rows = $derived(
 		[
@@ -22,7 +24,7 @@
 	);
 </script>
 
-<Sheet margin={false} padding="20px 24px" class="about-card">
+{#snippet body()}
 	<h2 class="hand h2">About {name}</h2>
 	<dl>
 		{#each rows as r (r.label)}
@@ -32,12 +34,24 @@
 			</div>
 		{/each}
 	</dl>
-</Sheet>
+{/snippet}
+
+{#if plain}
+	<div class="about-plain">{@render body()}</div>
+{:else}
+	<Sheet margin={false} padding="20px 24px" class="about-card">{@render body()}</Sheet>
+{/if}
 
 <style>
 	.h2 {
 		margin: 0 0 6px;
 		font-size: 30px;
+	}
+	.about-plain {
+		margin: 4px 0 16px;
+	}
+	.about-plain .h2 {
+		font-size: 26px;
 	}
 	dl {
 		margin: 0;

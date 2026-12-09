@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { addSantaMember, createItem, createList, createSanta, createUser, share, uniq } from '../helpers/fixtures';
+import { addSantaMember, createItem, createList, createSanta, createUser, setDrawn, share, uniq } from '../helpers/fixtures';
+import { saveAbout } from '#lib/server/about';
 import { fakeEvent, ok, outcome } from '../helpers/event';
 import { load } from '../../src/routes/(app-public)/u/[username]/+page.server';
 import { db } from '#lib/server/db';
@@ -48,5 +49,26 @@ describe('/u/[username]', () => {
 			status: 404,
 			message: 'No one has that username.'
 		});
+	});
+});
+
+describe('/u/[username] About me for a Secret Santa', () => {
+	it('shows About me to whoever drew them, even with no lists to see', async () => {
+		const username = `prof${uniq()}`;
+		const u = await createUser({ username });
+		const santaGiver = await createUser();
+		const stranger = await createUser();
+		await saveAbout(u.id, { sizes: 'L', colours: null, likes: null, avoid: null, birthday: null });
+		const s = await createSanta(await createUser());
+		await addSantaMember(s, u);
+		await addSantaMember(s, santaGiver);
+		await setDrawn(s, [
+			[santaGiver, u],
+			[u, santaGiver]
+		]);
+		const view = (who: any) => ok<any>(() => (load as any)(fakeEvent({ user: who, params: { username } })));
+		expect((await view(santaGiver)).about).toMatchObject({ sizes: 'L' });
+		expect((await view(stranger)).about).toBeNull();
+		expect((await ok<any>(() => (load as any)(fakeEvent({ params: { username } })))).about).toBeNull();
 	});
 });

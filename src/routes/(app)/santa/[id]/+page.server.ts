@@ -21,6 +21,7 @@ import {
 	type SantaRow
 } from '#lib/server/santa';
 import { myFriends } from '#lib/server/friends';
+import { getAbout } from '#lib/server/about';
 import { takeSantaInviteBudget } from '#lib/server/rateLimit';
 import { parseAddress, parseSantaForm } from '#lib/server/santaForm';
 import { addItemToList } from '#lib/server/lists';
@@ -78,6 +79,8 @@ export const load: PageServerLoad = async (event) => {
 	}
 
 	const recipient = mine?.assignedToId ? members.find((m) => m.userId === mine.assignedToId) : null;
+	// Their About me helps choose; it goes to anyone who can see one of their lists, which their Santa can.
+	const recipientAbout = recipient ? await getAbout(recipient.userId) : null;
 	const threads = mine ? await myThreads(s, me.id) : { toRecipient: null, toSanta: null };
 	const byId = new Map(members.map((m) => [m.userId, m.name]));
 	const friends = isOrganiser ? await myFriends(me.id) : [];
@@ -111,7 +114,13 @@ export const load: PageServerLoad = async (event) => {
 			: null,
 		// The address is only for whoever drew them, and only when the exchange asks for one.
 		recipient: recipient
-			? { name: recipient.name, listId: recipient.listId, address: s.requireAddress ? recipient.address : null }
+			? {
+					name: recipient.name,
+					username: recipient.username,
+					listId: recipient.listId,
+					address: s.requireAddress ? recipient.address : null,
+					about: recipientAbout
+				}
 			: null,
 		wishes,
 		threads,

@@ -184,3 +184,21 @@ describe('Download my data', () => {
 		expect(await outcome(() => exportGet(fakeEvent({ user: null, path: '/account/export' })))).toMatchObject({ kind: 'error', status: 401 });
 	});
 });
+
+describe('/account find me by name', () => {
+	const findable = async (id: string) => (await db.select({ f: user.findable }).from(user).where(eq(user.id, id)))[0].f;
+	const save = async (me: TestUser, form: Record<string, string>) =>
+		ok(() => (actions as any).profile(fakeEvent({ user: me, path: '/account', form: { name: me.name, ...form } })));
+
+	it('is on by default, turns off when unticked, and an older form leaves it alone', async () => {
+		const me = await createUser();
+		expect(await findable(me.id)).toBe(true);
+		await save(me, { findableField: '1' });
+		expect(await findable(me.id)).toBe(false);
+		await save(me, {});
+		expect(await findable(me.id)).toBe(false);
+		await save(me, { findableField: '1', findable: 'on' });
+		expect(await findable(me.id)).toBe(true);
+	});
+});
+

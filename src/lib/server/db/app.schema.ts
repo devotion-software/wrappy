@@ -284,6 +284,10 @@ export const listExtra = mysqlTable(
 			.notNull()
 			.references(() => user.id, { onDelete: 'cascade' }),
 		title: varchar('title', { length: 200 }).notNull(),
+		// What it costs, as the person who added it noted. Only they ever see it, and it counts
+		// towards their spending on Presents I'm giving while they're the one getting it.
+		price: decimal('price', { precision: 10, scale: 2 }),
+		currency: char('currency', { length: 3 }),
 		// Who's getting it, if anyone (one claimer, like a normal item), and how far they've got.
 		claimerId: userRef('claimer_id').references(() => user.id, { onDelete: 'set null' }),
 		status: mysqlEnum('status', ['buying', 'bought']),

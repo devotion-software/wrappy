@@ -10,6 +10,7 @@
 	import SantaFields from '#lib/components/SantaFields.svelte';
 	import SantaThread from '#lib/components/SantaThread.svelte';
 	import SantaAddressField from '#lib/components/SantaAddressField.svelte';
+	import AboutCard from '#lib/components/AboutCard.svelte';
 	import { formatDate, formatPrice, listNames, plural, tiltFor } from '#lib/format';
 	import { pop } from '#lib/motion';
 
@@ -108,8 +109,15 @@
 			{#if data.recipient}
 				<div class="note-wrap">
 					<StickyNote tilt={-0.6} padding="24px 26px">
-						<p class="hand big">You're buying for {data.recipient.name}</p>
+						<p class="hand big">
+							You're buying for {#if data.recipient.username}<a href="/u/{data.recipient.username}" class="recipient-link"
+									>{data.recipient.name}</a
+								>{:else}{data.recipient.name}{/if}
+						</p>
 						<p class="copy">Only you can see this.{s.budget ? ` Keep it to ${s.budget}.` : ''}</p>
+						{#if data.recipient.about}
+							<AboutCard about={data.recipient.about} name={data.recipient.name.split(' ')[0]} plain />
+						{/if}
 						{#if s.requireAddress}
 							<div class="address-block">
 								<p class="fact-label">Send it to</p>
@@ -529,6 +537,11 @@
 	.big {
 		margin: 0;
 		font-size: 40px;
+	}
+	.recipient-link {
+		color: inherit;
+		text-decoration-thickness: 2px;
+		text-underline-offset: 4px;
 	}
 	.copy {
 		margin: 8px 0 16px;

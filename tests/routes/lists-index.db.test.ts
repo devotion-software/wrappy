@@ -4,7 +4,8 @@ import { db } from '#lib/server/db';
 import { list } from '#lib/server/db/schema';
 import { addSantaMember, createItem, createList, createSanta, createUser, share } from '../helpers/fixtures';
 import { fakeEvent, ok, outcome } from '../helpers/event';
-import { load } from '../../src/routes/(app)/lists/+page.server';
+import { load, actions as indexActions } from '../../src/routes/(app)/lists/+page.server';
+import { saveAbout } from '#lib/server/about';
 import { actions } from '../../src/routes/(app)/lists/new/+page.server';
 
 describe('/lists', () => {
@@ -70,5 +71,21 @@ describe('/lists/new', () => {
 		expect(
 			await outcome(() => (actions.default as any)(fakeEvent({ user: me, form: { title: 't'.repeat(121) } })))
 		).toMatchObject({ kind: 'fail', data: { error: 'Keep the name under 120 characters.' } });
+	});
+});
+
+describe('/lists About me nudge', () => {
+	it('asks until About me is filled in, and "Not now" hides it', async () => {
+		const me = await createUser();
+		expect((await ok<any>(() => (load as any)(fakeEvent({ user: me })))).askForAbout).toBe(true);
+
+		const ev = fakeEvent({ user: me, form: {} });
+		await ok(() => (indexActions as any).hideAboutNudge(ev));
+		const hidden = ev.cookies.get('about_nudge_hidden');
+		expect(hidden).toBe('1');
+		expect((await ok<any>(() => (load as any)(fakeEvent({ user: me, cookies: { about_nudge_hidden: hidden } })))).askForAbout).toBe(false);
+
+		await saveAbout(me.id, { sizes: null, colours: 'Blue', likes: null, avoid: null, birthday: null });
+		expect((await ok<any>(() => (load as any)(fakeEvent({ user: me })))).askForAbout).toBe(false);
 	});
 });
