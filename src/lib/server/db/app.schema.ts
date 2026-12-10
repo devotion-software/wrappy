@@ -299,6 +299,23 @@ export const listExtra = mysqlTable(
 );
 
 /**
+ * Other people something a guest is getting that isn't on the list is also from, as item_claim_with
+ * is for list items. Chosen by its claimer; cleared when they stop getting it.
+ */
+export const listExtraWith = mysqlTable(
+	'list_extra_with',
+	{
+		extraId: id('extra_id')
+			.notNull()
+			.references(() => listExtra.id, { onDelete: 'cascade' }),
+		userId: userRef('user_id')
+			.notNull()
+			.references(() => user.id, { onDelete: 'cascade' })
+	},
+	(t) => [primaryKey({ columns: [t.extraId, t.userId] }), index('list_extra_with_user_idx').on(t.userId)]
+);
+
+/**
  * "About me": what someone tells people choosing presents for them. Shown to anyone who can see
  * one of their lists. The birthday is day and month only ('MM-DD'), so it never gives away an age.
  */

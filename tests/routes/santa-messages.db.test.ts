@@ -60,7 +60,9 @@ describe('Secret Santa messages', () => {
 		const bobData = await ok<any>(() => load(ev(b, s.id) as any));
 		expect(bobData.threads.toSanta).toEqual([expect.objectContaining({ mine: false, body: 'What size are you?' })]);
 		expect(JSON.stringify(bobData.threads)).not.toContain(a.id);
-		expect(sent).toEqual([expect.objectContaining({ email: b.email, from: 'Your Secret Santa', preview: 'What size are you?' })]);
+		expect(sent).toEqual([expect.objectContaining({ email: b.email, from: 'Your Secret Santa' })]);
+		// The email only points at the site: the message itself isn't in it.
+		expect(JSON.stringify(sent)).not.toContain('What size');
 
 		expect(await send(b, s.id, 'santa', 'Medium, thanks!')).toMatchObject({ kind: 'ok' });
 		expect((await threadsOf(a, s.id)).toRecipient.map((m: any) => [m.mine, m.body])).toEqual([
@@ -102,6 +104,26 @@ describe('Secret Santa messages', () => {
 		vi.mocked(takeMessageBudget).mockResolvedValue(false);
 		expect(await send(a, s.id, 'recipient', 'Hi')).toMatchObject({ kind: 'fail', status: 429 });
 		expect(await db.select().from(santaMessage).where(eq(santaMessage.santaId, s.id))).toEqual([]);
+	});
+
+	it('lets the sender delete their own message, on either side, and nobody else', async () => {
+		const { a, b, c, s } = await scene();
+		await send(a, s.id, 'recipient', 'What size?');
+		await send(b, s.id, 'santa', 'Medium');
+		const [question, answer] = (await threadsOf(a, s.id)).toRecipient;
+		const del = (me: TestUser, messageId: string, confirmed = true) =>
+			outcome(() => actions.deleteMessage(fakeEvent({ user: me, params: { id: s.id }, path: `/santa/${s.id}`, form: { messageId }, confirmed }) as any));
+
+		// Not without saying yes, not someone else's message, not someone outside the pair.
+		expect(await del(a, question.id, false)).toMatchObject({ kind: 'fail', status: 400 });
+		expect(await del(a, answer.id)).toMatchObject({ kind: 'error', status: 404 });
+		expect(await del(c, question.id)).toMatchObject({ kind: 'error', status: 404 });
+
+		// The Santa takes back their question; the recipient takes back their reply.
+		expect(await del(a, question.id)).toEqual({ kind: 'ok', data: { messageDeleted: true } });
+		expect((await threadsOf(b, s.id)).toSanta.map((m: any) => m.body)).toEqual(['Medium']);
+		expect(await del(b, answer.id)).toMatchObject({ kind: 'ok' });
+		expect((await threadsOf(a, s.id)).toRecipient).toEqual([]);
 	});
 
 	it('goes with the exchange when it is deleted', async () => {

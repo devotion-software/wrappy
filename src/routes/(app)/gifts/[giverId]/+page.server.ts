@@ -36,7 +36,15 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 				]
 			})),
 		noted: all.noted.filter((g) => g.giverId === person.id),
-		extras: all.extras.filter((g) => g.giverId === person.id),
+		extras: all.extras
+			.filter((g) => g.giverId === person.id || g.alsoFrom.some((w) => w.id === person.id))
+			.map((g) => ({
+				...g,
+				with: [
+					...(g.giverId !== person.id ? [options.find((o) => o.id === g.giverId)?.name ?? 'someone'] : []),
+					...g.alsoFrom.filter((w) => w.id !== person.id).map((w) => w.name)
+				]
+			})),
 		// Who else a present could be from (for "From someone else?").
 		others: options.filter((o) => o.id !== person.id)
 	};

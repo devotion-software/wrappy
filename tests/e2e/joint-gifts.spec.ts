@@ -41,3 +41,31 @@ test('a present can be from more than one person on the list', async ({ browser 
 	await owner.page.goto(`/lists/${id}`);
 	await expect(owner.page.getByText(/bought by/)).toHaveCount(0);
 });
+
+const extraRow = (page: import('@playwright/test').Page, title: string) =>
+	page.locator('.extra').filter({ has: page.getByText(title, { exact: true }) });
+
+test("something you got that isn't on the list can be from more than one person", async ({ browser }) => {
+	const owner = await person(browser, 'Olive Owner');
+	await createListViaUi(owner.page, `Christmas ${Date.now()}`);
+	await owner.page.getByRole('button', { name: 'Create a secret link' }).click();
+	const link = await owner.page.getByLabel('Secret link').inputValue();
+
+	const alex = await person(browser, 'Alex Partner');
+	await alex.page.goto(link);
+	await waitForApp(alex.page);
+
+	const sam = await person(browser, 'Sam Giver');
+	await sam.page.goto(link);
+	await waitForApp(sam.page);
+	await sam.page.getByLabel(/something you got that isn't on the list/).fill('Woolly socks');
+	await sam.page.getByRole('button', { name: 'I got this' }).click();
+	const samRow = extraRow(sam.page, 'Woolly socks');
+	await samRow.getByRole('button', { name: 'From someone else too?' }).click();
+	await samRow.getByLabel('Alex Partner').check();
+	await samRow.getByRole('button', { name: 'Save' }).click();
+	await expect(samRow.getByText('bought by you & Alex Partner')).toBeVisible();
+
+	await alex.page.reload();
+	await expect(extraRow(alex.page, 'Woolly socks').getByText('bought by you & Sam Giver')).toBeVisible();
+});

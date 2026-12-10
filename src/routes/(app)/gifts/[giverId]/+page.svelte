@@ -90,7 +90,7 @@
 					<Checkbox checked tilt={tiltFor(g.id)} />
 					<span class="title-wrap">
 						<span class="write title">{g.title}</span>
-						<span class="meta">{first} let your other guests know{g.occasion ? ` · for ${g.occasion}` : ''}</span>
+						<span class="meta">{g.with.length ? `with ${joinNames(g.with)}` : `${first} let your other guests know`}{g.occasion ? ` · for ${g.occasion}` : ''}</span>
 					</span>
 				</div>
 			{/each}

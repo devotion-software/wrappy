@@ -27,7 +27,7 @@ import { parseAddress, parseSantaForm } from '#lib/server/santaForm';
 import { addItemToList } from '#lib/server/lists';
 import { santaPriceProblem } from '#lib/server/items';
 import { formatPrice } from '#lib/format';
-import { myThreads, sendMessage } from '#lib/server/santaMessages';
+import { deleteMessage, myThreads, sendMessage } from '#lib/server/santaMessages';
 import { takeMessageBudget } from '#lib/server/rateLimit';
 import type { Actions, PageServerLoad, RequestEvent } from './$types';
 import { needsConfirming } from '#lib/server/confirmed';
@@ -169,6 +169,13 @@ export const actions: Actions = {
 		if ('error' in res) return fail(400, { messageError: { to, message: res.error } });
 		return { messageSent: to };
 	},
+	deleteMessage: needsConfirming(async (event) => {
+		const { me, s, mine } = await context(event);
+		if (!mine) error(403, 'Only people taking part can delete messages.');
+		const fd = await event.request.formData();
+		if (!(await deleteMessage(s, me.id, String(fd.get('messageId') ?? '')))) error(404, 'Message not found');
+		return { messageDeleted: true };
+	}),
 
 	// ── Organiser ─────────────────────────────────────────────────────────────
 	update: async (event) => {

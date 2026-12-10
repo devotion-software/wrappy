@@ -5,7 +5,7 @@
  * Threads are found from the viewer's side only: "the person I drew" or "whoever drew me". The
  * giver's id is never returned to the recipient.
  */
-import { and, asc, desc, eq } from 'drizzle-orm';
+import { and, asc, desc, eq, or } from 'drizzle-orm';
 import { db } from './db';
 import { santaMember, santaMessage, user } from './db/schema';
 import { newId } from './ids';
@@ -110,7 +110,6 @@ export async function sendMessage(
 				santaName: s.name,
 				// The recipient never learns who their Santa is; the Santa already knows who they drew.
 				from: fromGiver ? 'Your Secret Santa' : me.name,
-				preview: text,
 				url: `${baseUrl}/santa/${s.id}#messages`,
 				unsubscribeUrl: `${baseUrl}/unsubscribe/${unsubscribeToken(toId, 'santa')}`,
 				settingsUrl: `${baseUrl}/account#emails`
@@ -125,4 +124,24 @@ export async function sendMessage(
 		tag: `santa-message-${s.id}-${fromGiver ? 'from-santa' : 'from-recipient'}`
 	});
 	return { sent: true };
+}
+
+/**
+ * Delete a message I sent, in either of my threads. Only the sender can: a message to me stays
+ * unless whoever wrote it takes it back. Any email about it only linked here, so it's gone for both.
+ */
+export async function deleteMessage(s: SantaRow, meId: string, messageId: string): Promise<boolean> {
+	const [res] = await db
+		.delete(santaMessage)
+		.where(
+			and(
+				eq(santaMessage.id, messageId),
+				eq(santaMessage.santaId, s.id),
+				or(
+					and(eq(santaMessage.giverId, meId), eq(santaMessage.fromGiver, true)),
+					and(eq(santaMessage.recipientId, meId), eq(santaMessage.fromGiver, false))
+				)
+			)
+		);
+	return res.affectedRows > 0;
 }

@@ -16,7 +16,7 @@
 	const giftsFrom = (id: string) => [
 		...data.fromLists.filter((g) => g.giverId === id || g.alsoFrom.some((w) => w.id === id)).map((g) => g.title),
 		...data.noted.filter((g) => g.giverId === id).map((g) => g.title),
-		...data.extras.filter((g) => g.giverId === id).map((g) => g.title)
+		...data.extras.filter((g) => g.giverId === id || g.alsoFrom.some((w) => w.id === id)).map((g) => g.title)
 	];
 	const anyLeft = $derived(data.people.some((p) => !isRevealed(p.id)));
 	const isThanked = (id: string) => data.thanked.includes(id);

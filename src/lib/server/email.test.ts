@@ -174,21 +174,18 @@ describe('message content', () => {
 		expect(b.text).toContain('Have a look: https://wrappy.example/lists/l/items/i');
 	});
 
-	it('escapes a Secret Santa message', async () => {
-		const base = { email: 'b@example.test', santaName: 'Office', url: 'https://wrappy.example/santa/x#messages', unsubscribeUrl: 'https://wrappy.example/u/t', settingsUrl: 'https://wrappy.example/account#emails' };
-		const b = await capture((m) => m.sendSantaMessageEmail({ ...base, from: 'Your Secret Santa', preview: '<img src=x onerror=alert(1)> size?' }));
-		expect(b.subject).toBe('Office: a message from your Secret Santa');
-		expect(b.html).not.toContain('<img src=x');
-		expect(b.html).toContain('&lt;img src=x onerror=alert(1)&gt; size?');
-		expect(b.text).toContain('Reply: https://wrappy.example/santa/x#messages');
+	it("links to a Secret Santa message without including it", async () => {
+		const base = { email: 'b@example.test', santaName: 'Office <Party>', url: 'https://wrappy.example/santa/x#messages', unsubscribeUrl: 'https://wrappy.example/u/t', settingsUrl: 'https://wrappy.example/account#emails' };
+		const b = await capture((m) => m.sendSantaMessageEmail({ ...base, from: 'Your Secret Santa' }));
+		expect(b.subject).toBe('Office <Party>: a message from your Secret Santa');
+		expect(b.html).toContain('<strong>Office &lt;Party&gt;</strong>');
+		expect(b.text).toContain('Read it on Wrappy: https://wrappy.example/santa/x#messages');
 	});
 
-	it("names the recipient when they reply, and shortens long messages", async () => {
+	it('names the recipient when they reply to their Santa', async () => {
 		const base = { email: 'a@example.test', santaName: 'Office', url: 'https://wrappy.example/santa/x#messages', unsubscribeUrl: 'https://wrappy.example/u/t', settingsUrl: 'https://wrappy.example/account#emails' };
-		const long = await capture((m) => m.sendSantaMessageEmail({ ...base, from: 'Bob', preview: 'y'.repeat(400) }));
-		expect(long.subject).toBe('Office: a message from Bob');
-		expect(long.text).toContain(`${'y'.repeat(279)}…`);
-		expect(long.text).not.toContain('y'.repeat(280));
+		const r = await capture((m) => m.sendSantaMessageEmail({ ...base, from: 'Bob' }));
+		expect(r.subject).toBe('Office: a message from Bob');
 	});
 
 	it('escapes Secret Santa names and includes budget and date', async () => {

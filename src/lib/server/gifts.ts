@@ -11,6 +11,7 @@ import {
 	itemImage,
 	list,
 	listExtra,
+	listExtraWith,
 	receivedFrom,
 	receivedGift,
 	user
@@ -52,6 +53,8 @@ export interface ExtraGift {
 	giverId: string;
 	/** The occasion it was for, if any. */
 	occasion: string | null;
+	/** Who else it's from (people the guest added). */
+	alsoFrom: { id: string; name: string }[];
 }
 export interface NotedGift {
 	kind: 'noted';
@@ -130,6 +133,15 @@ export async function allReceived(
 		const k = `${w.itemId}:${w.claimerId}`;
 		withBy.set(k, [...(withBy.get(k) ?? []), { id: w.id, name: w.name }]);
 	}
+	const extraWithRows = extras.length
+		? await db
+				.select({ extraId: listExtraWith.extraId, id: user.id, name: user.name })
+				.from(listExtraWith)
+				.innerJoin(user, eq(user.id, listExtraWith.userId))
+				.where(inArray(listExtraWith.extraId, extras.map((e) => e.id)))
+				.orderBy(asc(user.name))
+		: [];
+	const extraWith = (extraId: string) => extraWithRows.filter((w) => w.extraId === extraId).map((w) => ({ id: w.id, name: w.name }));
 	const revealedSet = new Set(revealed);
 	// Presents from the owner's Secret Santa are never revealed, not even by "received from" or a
 	// reassignment: they would name who drew them.
@@ -179,13 +191,18 @@ export async function allReceived(
 		}),
 		noted: noted.map((n) => ({ kind: 'noted', id: n.id, title: n.title, giverId: (n.giverId ?? n.contactId)! })),
 		extras: extras
-			.filter((e): e is typeof e & { userId: string } => !!e.userId && revealedToOwner({ userId: e.userId, occasionId: e.occasionId }, revealedSet, opened))
+			.filter(
+				(e): e is typeof e & { userId: string } =>
+					!!e.userId &&
+					revealedToOwner({ userId: e.userId, occasionId: e.occasionId, withIds: extraWith(e.id).map((w) => w.id) }, revealedSet, opened)
+			)
 			.map((e) => ({
 				kind: 'extra',
 				id: e.id,
 				title: e.title,
 				giverId: e.userId,
-				occasion: e.occasionId ? (names.get(e.occasionId) ?? null) : null
+				occasion: e.occasionId ? (names.get(e.occasionId) ?? null) : null,
+				alsoFrom: extraWith(e.id)
 			}))
 	};
 }

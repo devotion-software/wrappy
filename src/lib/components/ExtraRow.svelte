@@ -4,6 +4,7 @@
 	import { tick } from 'svelte';
 	import Icon from '#lib/components/ui/Icon.svelte';
 	import { askFirst } from '#lib/confirm.svelte';
+	import { joinNames } from '#lib/format';
 	import { writeIn } from '#lib/motion';
 	import { announce, actionName } from '#lib/announce.svelte';
 	import type { ExtraView } from '#lib/server/extras';
@@ -16,9 +17,13 @@
 		occasions: { id: string; name: string }[];
 		defaultOccasion: string | null;
 		occasionNames: Record<string, string>;
+		/** People who can see the list that something you're getting can also be from. */
+		coGivers?: { id: string; name: string }[];
+		/** The list owner's first name. */
+		ownerName?: string;
 		error?: string | null;
 	}
-	let { x, occasions, defaultOccasion, occasionNames, error = null }: Props = $props();
+	let { x, occasions, defaultOccasion, occasionNames, coGivers = [], ownerName = 'They', error = null }: Props = $props();
 
 	const claim = $derived(x.claim);
 	/** Only ask when there's a choice; with one left the server picks it. */
@@ -30,11 +35,27 @@
 	const price = $derived(x.price ? formatPrice(x.price.amount, x.price.currency) : null);
 	const note = $derived.by(() => {
 		if (!claim) return '';
-		if (claim.mine) return claim.status === 'bought' ? 'bought by you' : "you're getting this";
+		if (claim.mine) {
+			if (!claim.with.length) return claim.status === 'bought' ? 'bought by you' : "you're getting this";
+			const you = `you & ${joinNames(claim.with.map((w) => w.name))}`;
+			return claim.status === 'bought' ? `bought by ${you}` : `${you} are getting this`;
+		}
+		if (claim.withYou) {
+			const you = claim.byName ? `you & ${claim.byName}` : 'you';
+			return claim.status === 'bought' ? `bought by ${you}` : `${you} are getting this`;
+		}
 		const who = claim.byName;
 		const said = claim.status === 'bought' ? (who ? `bought by ${who}` : 'bought') : who ? `${who} is getting this` : 'reserved';
 		return [said, forName(claim.occasionId)].filter(Boolean).join(' ');
 	});
+
+	/** Who else it can be from: anyone who can see the list, plus anyone already on it. */
+	const fromChoices = $derived.by(() => {
+		if (!claim?.mine) return [];
+		const ids = new Set(coGivers.map((p) => p.id));
+		return [...coGivers, ...claim.with.filter((w) => !ids.has(w.id))];
+	});
+	let pickingFrom = $state(false);
 
 	let editing = $state(false);
 	let titleInput = $state<HTMLInputElement>();
@@ -51,6 +72,7 @@
 		boughtExtra: (t) => `Marked ${t} as bought.`,
 		unclaimExtra: (t) => `You're not getting ${t} any more.`,
 		setExtraOccasion: (t) => `Changed which occasion ${t} is for.`,
+		setExtraWith: (t) => `Saved who ${t} is from.`,
 		editExtra: () => 'Saved.',
 		removeExtra: (t) => `Removed ${t}.`
 	};
@@ -62,6 +84,7 @@
 			pending = false;
 			if (result.type === 'success') {
 				editing = false;
+				pickingFrom = false;
 				announce(done[actionName(action)]?.(title) ?? 'Done.');
 			}
 		};
@@ -158,6 +181,15 @@
 							<button class="btn btn-primary" disabled={pending}>Mark as bought</button>
 						</form>
 					{/if}
+					{#if fromChoices.length}
+						<button
+							type="button"
+							class="btn btn-text"
+							aria-expanded={pickingFrom}
+							aria-controls="extra-from-{x.id}"
+							onclick={() => (pickingFrom = !pickingFrom)}>{claim.with.length ? 'Change who' : 'From someone else too?'}</button
+						>
+					{/if}
 					{#if !claim.locked}
 						<form method="POST" action="?/unclaimExtra" use:enhance={submit}>
 							<input type="hidden" name="extraId" value={x.id} />
@@ -174,6 +206,22 @@
 				</form>
 			{/if}
 		</div>
+	{/if}
+	{#if pickingFrom && claim?.mine && !editing}
+		<form id="extra-from-{x.id}" method="POST" action="?/setExtraWith" class="from-pick full" use:enhance={submit}>
+			<input type="hidden" name="extraId" value={x.id} />
+			<fieldset>
+				<legend class="label">Who's it from, as well as you?</legend>
+				{#each fromChoices as p (p.id)}
+					<label class="who-from">
+						<input type="checkbox" name="userId" value={p.id} checked={claim.with.some((w) => w.id === p.id)} />
+						{p.name}
+					</label>
+				{/each}
+			</fieldset>
+			<p class="meta hint">They'll see it's from them too. {ownerName} won't see who it's from until they open it.</p>
+			<button class="btn btn-dark" disabled={pending}>Save</button>
+		</form>
 	{/if}
 	{#if error}<p class="field-error full" role="alert">{error}</p>{/if}
 </div>
@@ -247,5 +295,33 @@
 	.full {
 		flex-basis: 100%;
 		margin: 0;
+	}
+	.from-pick {
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		gap: 8px;
+	}
+	.from-pick fieldset {
+		border: 0;
+		margin: 0;
+		padding: 0;
+		display: flex;
+		flex-wrap: wrap;
+		gap: 6px 18px;
+	}
+	.from-pick legend {
+		padding: 0;
+		margin-bottom: 6px;
+	}
+	.who-from {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		font-size: 16px;
+	}
+	.hint {
+		margin: 0;
+		font-size: 14px;
 	}
 </style>

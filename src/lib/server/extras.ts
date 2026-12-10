@@ -1,14 +1,15 @@
 import { error, fail, redirect, type RequestEvent } from '@sveltejs/kit';
-import { and, asc, eq } from 'drizzle-orm';
+import { and, asc, eq, inArray } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/mysql-core';
 import { db } from './db';
-import { listExtra, user } from './db/schema';
+import { listExtra, listExtraWith, user } from './db/schema';
 import { getListAccess, usersWhoCanSee, type ListRow } from './access';
 import { newId } from './ids';
 import { openedOccasions, pickOccasion } from './occasions';
 import { needsConfirming } from '#lib/server/confirmed';
 import { normalisePrice } from './linkMeta';
-import { toCurrency } from '#lib/format';
+import { joinNames, toCurrency } from '#lib/format';
+import { coGiverOptions } from './claims';
 
 /**
  * Guests' additions that aren't on the list, which the owner never sees on the list page:
@@ -31,8 +32,15 @@ export interface ExtraView {
 		status: 'buying' | 'bought';
 		/** You're the one getting it. */
 		mine: boolean;
-		/** Whoever's getting it, when they can still see this list. */
+		/**
+		 * Whoever's getting it, when they can still see this list, with anyone else it's from who
+		 * can too ("Sam & Alex"). When it's from you too, everyone else it's from.
+		 */
 		byName: string | null;
+		/** Who else it's from, when it's yours (you chose them). */
+		with: { id: string; name: string }[];
+		/** Someone else is getting it and said it's from you too. */
+		withYou?: true;
 		occasionId: string | null;
 		/** Its occasion has been opened: the owner has seen it, so it stays put. */
 		locked: boolean;
@@ -65,10 +73,34 @@ export async function loadExtras(l: ListRow, viewerId: string | null): Promise<E
 		.where(eq(listExtra.listId, l.id))
 		.orderBy(asc(listExtra.createdAt));
 	if (!rows.length) return [];
+	const claimedIds = rows.filter((r) => r.claimerId && r.status).map((r) => r.id);
+	const withRows = claimedIds.length
+		? await db
+				.select({ extraId: listExtraWith.extraId, id: user.id, name: user.name })
+				.from(listExtraWith)
+				.innerJoin(user, eq(user.id, listExtraWith.userId))
+				.where(inArray(listExtraWith.extraId, claimedIds))
+				.orderBy(asc(user.name))
+		: [];
+	const withOf = (extraId: string) => withRows.filter((w) => w.extraId === extraId).map((w) => ({ id: w.id, name: w.name }));
 	const [canSee, opened] = await Promise.all([
-		usersWhoCanSee(l, [...new Set(rows.flatMap((r) => (r.claimerId ? [r.userId, r.claimerId] : [r.userId])))]),
+		usersWhoCanSee(l, [
+			...new Set([...rows.flatMap((r) => (r.claimerId ? [r.userId, r.claimerId] : [r.userId])), ...withRows.map((w) => w.id)])
+		]),
 		openedOccasions(rows.map((r) => r.occasionId))
 	]);
+	/** As viewClaim does for list items. */
+	const claimView = (r: (typeof rows)[number]) => {
+		const co = withOf(r.id);
+		if (r.claimerId === viewerId) return { mine: true, byName: null, with: co };
+		if (co.some((w) => w.id === viewerId)) {
+			const names = [r.claimerName ?? '', ...co.filter((w) => w.id !== viewerId).map((w) => w.name)].filter(Boolean);
+			return { mine: false, byName: joinNames(names) || null, with: [], withYou: true as const };
+		}
+		if (!canSee.has(r.claimerId!)) return { mine: false, byName: null, with: [] };
+		const named = co.filter((w) => canSee.has(w.id)).map((w) => w.name);
+		return { mine: false, byName: joinNames([r.claimerName ?? '', ...named].filter(Boolean)) || null, with: [] };
+	};
 	return rows.map((r) => {
 		const claimed = !!r.claimerId && !!r.status;
 		return {
@@ -81,8 +113,7 @@ export async function loadExtras(l: ListRow, viewerId: string | null): Promise<E
 			claim: claimed
 				? {
 						status: r.status!,
-						mine: r.claimerId === viewerId,
-						byName: canSee.has(r.claimerId!) ? r.claimerName : null,
+						...claimView(r),
 						occasionId: r.occasionId,
 						locked: !!r.occasionId && opened.has(r.occasionId)
 					}
@@ -219,9 +250,31 @@ export const extraActions = {
 		const x = await extraOn(l.id, await event.request.formData());
 		if (x.claimerId === me.id) {
 			if (await isOpened(x.occasionId)) return extraFail('Those presents have been opened, so it stays.', x.id);
-			await db.update(listExtra).set({ claimerId: null, status: null, occasionId: null }).where(eq(listExtra.id, x.id));
+			await db.transaction(async (tx) => {
+				await tx.update(listExtra).set({ claimerId: null, status: null, occasionId: null }).where(eq(listExtra.id, x.id));
+				await tx.delete(listExtraWith).where(eq(listExtraWith.extraId, x.id));
+			});
 		}
 		return { extraUnclaimed: x.id };
+	},
+
+	/** Say who else something you're getting is from (replaces the list; none means just you). */
+	setExtraWith: async (event: RequestEvent) => {
+		const { me, l } = await guestList(event);
+		const fd = await event.request.formData();
+		const x = await extraOn(l.id, fd);
+		if (x.claimerId !== me.id || !x.status) return extraFail("You're not getting this one.", x.id);
+		const wanted = [...new Set(fd.getAll('userId').map(String).filter(Boolean))];
+		const allowed = new Set((await coGiverOptions(l, me.id)).map((p) => p.id));
+		// Someone already on it who has since lost the list can stay; nobody new who can't see it.
+		const current = await db.select({ userId: listExtraWith.userId }).from(listExtraWith).where(eq(listExtraWith.extraId, x.id));
+		const kept = new Set(current.map((c) => c.userId));
+		if (wanted.some((id) => !allowed.has(id) && !kept.has(id))) return extraFail('Pick people who can see this list.', x.id);
+		await db.transaction(async (tx) => {
+			await tx.delete(listExtraWith).where(eq(listExtraWith.extraId, x.id));
+			if (wanted.length) await tx.insert(listExtraWith).values(wanted.map((userId) => ({ extraId: x.id, userId })));
+		});
+		return { extraWithSet: x.id };
 	}
 };
 

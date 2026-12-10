@@ -1,7 +1,21 @@
 import { fail, type RequestEvent } from '@sveltejs/kit';
 import { and, asc, eq, inArray, isNotNull, isNull } from 'drizzle-orm';
 import { db } from './db';
-import { giftBudget, item, itemClaim, itemClaimWith, itemImage, itemLink, itemList, list, listExtra, listOccasion, receivedFrom, user } from './db/schema';
+import {
+	giftBudget,
+	item,
+	itemClaim,
+	itemClaimWith,
+	itemImage,
+	itemLink,
+	itemList,
+	list,
+	listExtra,
+	listExtraWith,
+	listOccasion,
+	receivedFrom,
+	user
+} from './db/schema';
 import { hasStandingAccess, type ListRow } from './access';
 import { fromCents, revealedToOwner, toCents, type ClaimStatus } from './claimView';
 import { hostOf } from './lists';
@@ -135,7 +149,7 @@ export function groupPresents(
 /** Everything `me` is getting for other people, grouped for the page. */
 export async function loadGiving(me: { id: string; email: string }): Promise<GivingPerson[]> {
 	const claimer = alias(user, 'claimer');
-	const [ownClaims, ideas, joint] = await Promise.all([
+	const [ownClaims, ownIdeas, joint, jointIdeas] = await Promise.all([
 		db
 			.select({
 				itemId: item.id,
@@ -181,8 +195,18 @@ export async function loadGiving(me: { id: string; email: string }): Promise<Giv
 			.innerJoin(item, eq(item.id, itemClaim.itemId))
 			.innerJoin(user, eq(user.id, item.ownerId))
 			.innerJoin(claimer, eq(claimer.id, itemClaim.userId))
-			.where(and(eq(itemClaimWith.userId, me.id), isNull(item.archivedAt)))
+			.where(and(eq(itemClaimWith.userId, me.id), isNull(item.archivedAt))),
+		// Things that aren't on a list that someone else is getting and said are from me too.
+		db
+			.select({ extra: listExtra, list, ownerName: user.name, claimerName: claimer.name })
+			.from(listExtraWith)
+			.innerJoin(listExtra, eq(listExtra.id, listExtraWith.extraId))
+			.innerJoin(list, eq(list.id, listExtra.listId))
+			.innerJoin(user, eq(user.id, list.ownerId))
+			.innerJoin(claimer, eq(claimer.id, listExtra.claimerId))
+			.where(and(eq(listExtraWith.userId, me.id), isNotNull(listExtra.status)))
 	]);
+	const ideas = [...ownIdeas.map((i) => ({ ...i, claimerName: null as string | null })), ...jointIdeas];
 	const mineIds = new Set(ownClaims.map((c) => c.itemId));
 	const claims = [
 		...ownClaims.map((c) => ({ ...c, claimerId: me.id, claimerName: null as string | null })),
@@ -195,7 +219,8 @@ export async function loadGiving(me: { id: string; email: string }): Promise<Giv
 	const occasionIds = [...claims.map((c) => c.occasionId), ...ideas.map((i) => i.extra.occasionId)].filter((x): x is string => !!x);
 	const ownerIds = [...new Set([...claims.map((c) => c.ownerId), ...ideas.map((i) => i.list.ownerId)])];
 
-	const [itemLists, images, links, occasions, revealedBy, budgets, withRows] = await Promise.all([
+	const ideaIds = ideas.map((i) => i.extra.id);
+	const [itemLists, images, links, occasions, revealedBy, budgets, withRows, ideaWithRows] = await Promise.all([
 		itemIds.length
 			? db
 					.select({ itemId: itemList.itemId, list })
@@ -230,6 +255,14 @@ export async function loadGiving(me: { id: string; email: string }): Promise<Giv
 					.from(itemClaimWith)
 					.innerJoin(user, eq(user.id, itemClaimWith.userId))
 					.where(inArray(itemClaimWith.itemId, itemIds))
+					.orderBy(asc(user.name))
+			: [],
+		ideaIds.length
+			? db
+					.select({ extraId: listExtraWith.extraId, userId: user.id, name: user.name })
+					.from(listExtraWith)
+					.innerJoin(user, eq(user.id, listExtraWith.userId))
+					.where(inArray(listExtraWith.extraId, ideaIds))
 					.orderBy(asc(user.name))
 			: []
 	]);
@@ -304,10 +337,12 @@ export async function loadGiving(me: { id: string; email: string }): Promise<Giv
 			list: listInfo(home)
 		});
 	}
-	for (const { extra: x, list: l, ownerName } of ideas) {
+	for (const { extra: x, list: l, ownerName, claimerName } of ideas) {
 		const seen = visible.has(l.id);
-		// A price noted by whoever added it is theirs alone, so it only counts when that's me.
-		const priced = x.userId === me.id && x.price !== null;
+		const co = ideaWithRows.filter((w) => w.extraId === x.id);
+		const by = x.claimerId === me.id ? null : claimerName;
+		// A price noted by whoever added it is theirs alone, so it only counts when that's me (and I'm the one getting it).
+		const priced = !by && x.userId === me.id && x.price !== null;
 		raw.push({
 			kind: 'idea',
 			id: x.id,
@@ -319,9 +354,15 @@ export async function loadGiving(me: { id: string; email: string }): Promise<Giv
 			cover: null,
 			link: null,
 			listId: seen ? l.id : null,
-			given: given(l.ownerId, x.status!, x.occasionId),
-			with: [],
-			by: null,
+			given: given(
+				l.ownerId,
+				x.status!,
+				x.occasionId,
+				x.claimerId!,
+				co.map((w) => w.userId)
+			),
+			with: [...(by ? [by] : []), ...co.filter((w) => w.userId !== me.id).map((w) => w.name)],
+			by,
 			ownerId: l.ownerId,
 			ownerName,
 			occasion: occasionOf(x.occasionId),

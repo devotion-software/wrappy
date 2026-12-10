@@ -15,6 +15,7 @@ import {
 	itemList,
 	list,
 	listExtra,
+	listExtraWith,
 	listOccasion,
 	listShare,
 	listViewer,
@@ -83,6 +84,11 @@ export async function deleteAccount(me: { id: string; email: string }, keepPrese
 		} else {
 			await tx.delete(itemClaim).where(eq(itemClaim.userId, me.id));
 			// Ideas someone else added go back to being ideas anyone can get; their own "I got this" go.
+			const given = await tx
+				.select({ id: listExtra.id })
+				.from(listExtra)
+				.where(and(eq(listExtra.claimerId, me.id), ne(listExtra.userId, me.id)));
+			if (given.length) await tx.delete(listExtraWith).where(inArray(listExtraWith.extraId, given.map((g) => g.id)));
 			await tx
 				.update(listExtra)
 				.set({ claimerId: null, status: null, occasionId: null })

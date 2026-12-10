@@ -219,7 +219,7 @@ describe('presents not on the list', () => {
 				byName: 'Sam',
 				mine: false,
 				editable: false,
-				claim: { status: 'bought', mine: false, byName: 'Sam', occasionId: xmas.id, locked: false }
+				claim: { status: 'bought', mine: false, byName: 'Sam', occasionId: xmas.id, locked: false, with: [] }
 			})
 		]);
 		expect((await loadList(sam, l)).extras[0].mine).toBe(true);
@@ -263,7 +263,7 @@ describe('presents not on the list', () => {
 		await act('addExtra', sam, l, { title: 'Gloves' });
 		expect((await loadGifts(meg)).extras).toEqual([]);
 		await markReceived(meg, sam);
-		expect((await loadGifts(meg)).extras).toEqual([{ kind: 'extra', id: expect.any(String), title: 'Gloves', giverId: sam.id, occasion: null }]);
+		expect((await loadGifts(meg)).extras).toEqual([{ kind: 'extra', id: expect.any(String), title: 'Gloves', giverId: sam.id, occasion: null, alsoFrom: [] }]);
 	});
 
 	it('for an occasion, waits for that occasion to be opened', async () => {
@@ -289,7 +289,7 @@ describe('ideas not on the list', () => {
 		expect(JSON.stringify(await loadList(meg, l))).not.toContain('Gloves');
 
 		expect((await act('claimExtra', ann, l, { extraId: x.id, occasionId: bday.id })).kind).toBe('ok');
-		expect((await loadList(sam, l)).extras[0].claim).toEqual({ status: 'buying', mine: false, byName: 'Ann', occasionId: bday.id, locked: false });
+		expect((await loadList(sam, l)).extras[0].claim).toEqual({ status: 'buying', mine: false, byName: 'Ann', occasionId: bday.id, locked: false, with: [] });
 		expect((await loadList(ann, l)).extras[0].claim).toMatchObject({ status: 'buying', mine: true });
 
 		// Only one person can get it.
@@ -390,7 +390,7 @@ describe('ideas not on the list', () => {
 		await markReceived(meg, sam);
 		expect((await loadGifts(meg)).extras).toEqual([]);
 		await markReceived(meg, ann);
-		expect((await loadGifts(meg)).extras).toEqual([{ kind: 'extra', id: gloves.id, title: 'Gloves', giverId: ann.id, occasion: null }]);
+		expect((await loadGifts(meg)).extras).toEqual([{ kind: 'extra', id: gloves.id, title: 'Gloves', giverId: ann.id, occasion: null, alsoFrom: [] }]);
 	});
 });
 

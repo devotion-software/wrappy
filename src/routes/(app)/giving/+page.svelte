@@ -187,7 +187,7 @@
 										{#if href}<a {href}>{x.title}</a>{:else}{x.title}{/if}
 									</p>
 									<p class="meta">
-										{#if x.kind === 'idea'}<span>your idea</span>{/if}
+										{#if x.kind === 'idea' && !x.by}<span>your idea</span>{/if}
 										{#if x.by}
 											<span>{x.by} {x.status === 'bought' ? 'bought it' : "is getting it"}, from you too</span>
 										{:else if x.with.length}

@@ -389,6 +389,8 @@
 								occasions={openOccasions}
 								{defaultOccasion}
 								occasionNames={data.occasionNames}
+								coGivers={data.coGivers}
+								ownerName={firstName}
 								error={form?.extraId === x.id ? form.extraError : null}
 							/>
 						</div>
