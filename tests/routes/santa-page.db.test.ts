@@ -71,11 +71,11 @@ describe('/santa/[id] load', () => {
 		]);
 		const data = await ok<any>(() => load(ev(a, s.id)));
 		expect(data.members).toEqual([
-			{ id: a.id, name: 'Ann', joined: true },
-			{ id: b.id, name: 'Bob', joined: true },
-			{ id: c.id, name: 'Cat', joined: true }
+			{ id: a.id, name: 'Ann', joined: true, giftSent: false, giftReceived: false },
+			{ id: b.id, name: 'Bob', joined: true, giftSent: false, giftReceived: false },
+			{ id: c.id, name: 'Cat', joined: true, giftSent: false, giftReceived: false }
 		]);
-		expect(data.recipient).toEqual({ name: 'Bob', username: null, listId: lb.id, address: null, about: null });
+		expect(data.recipient).toEqual({ name: 'Bob', username: null, listId: lb.id, address: null, about: null, giftSent: false, giftReceived: false });
 		expect(JSON.stringify(data)).not.toContain('assignedToId');
 		expect(data.organiser).toBeNull();
 		expect(data.santa.status).toBe('drawn');
@@ -109,7 +109,7 @@ describe('/santa/[id] load', () => {
 		const over = await createItem(a, { title: 'D over', price: '20.01' });
 		const euro = await createItem(a, { title: 'E euro', price: '5.00', currency: 'EUR' });
 		const data = await ok<any>(() => load(ev(a, s.id)));
-		expect(data.me).toEqual({ listId: la.id, address: null, suggestedAddress: null });
+		expect(data.me).toEqual({ listId: la.id, address: null, suggestedAddress: null, gift: null });
 		expect(data.wishes.map((w: any) => [w.id, w.onList, w.fits])).toEqual([
 			[on.id, true, true],
 			[free.id, false, true],
@@ -373,7 +373,7 @@ describe('addresses', () => {
 			[b, c],
 			[c, a]
 		]);
-		expect((await ok<any>(() => load(ev(a, s.id)))).recipient).toEqual({ name: 'Bob', username: null, listId: lb.id, address: '1 High St\nLeeds', about: null });
+		expect((await ok<any>(() => load(ev(a, s.id)))).recipient).toEqual({ name: 'Bob', username: null, listId: lb.id, address: '1 High St\nLeeds', about: null, giftSent: false, giftReceived: false });
 		expect(JSON.stringify(await ok(() => load(ev(c, s.id))))).not.toContain('High St');
 		const orgData = await ok<any>(() => load(ev(org, s.id)));
 		expect(JSON.stringify(orgData)).not.toContain('High St');

@@ -18,6 +18,7 @@ import {
 	parsePersonName,
 	runDraw,
 	setAddress,
+	setGiftStatus,
 	type SantaRow
 } from '#lib/server/santa';
 import { myFriends } from '#lib/server/friends';
@@ -79,6 +80,8 @@ export const load: PageServerLoad = async (event) => {
 	}
 
 	const recipient = mine?.assignedToId ? members.find((m) => m.userId === mine.assignedToId) : null;
+	// Whether someone drew me (never who): my present's sent/received marks live on my own row.
+	const hasSanta = !!mine && s.status === 'drawn' && members.some((m) => m.assignedToId === me.id);
 	// Their About me helps choose; it goes to anyone who can see one of their lists, which their Santa can.
 	const recipientAbout = recipient ? await getAbout(recipient.userId) : null;
 	const threads = mine ? await myThreads(s, me.id) : { toRecipient: null, toSanta: null };
@@ -103,11 +106,21 @@ export const load: PageServerLoad = async (event) => {
 		isOrganiser,
 		// Assignments are private: never send other members' matches to the browser.
 		// joined: false while the organiser added them and they haven't opened it themselves yet.
-		members: members.map((m) => ({ id: m.userId, name: m.name, joined: m.seenAt !== null })),
+		// Sent/received are about each person's own present, so they don't say who drew whom. Only the
+		// organiser sees them, to chase up anyone still waiting.
+		members: members.map((m) => ({
+			id: m.userId,
+			name: m.name,
+			joined: m.seenAt !== null,
+			giftSent: isOrganiser && m.giftSentAt !== null,
+			giftReceived: isOrganiser && m.giftReceivedAt !== null
+		})),
 		me: mine
 			? {
 					listId: mine.listId,
 					address: mine.address,
+					// My present, once someone has drawn me.
+					gift: hasSanta ? { sent: mine.giftSentAt !== null, received: mine.giftReceivedAt !== null } : null,
 					// Pre-fill from another exchange when they haven't given one here yet.
 					suggestedAddress: s.requireAddress && !mine.address ? await lastAddress(me.id, s.id) : null
 				}
@@ -119,7 +132,9 @@ export const load: PageServerLoad = async (event) => {
 					username: recipient.username,
 					listId: recipient.listId,
 					address: s.requireAddress ? recipient.address : null,
-					about: recipientAbout
+					about: recipientAbout,
+					giftSent: recipient.giftSentAt !== null,
+					giftReceived: recipient.giftReceivedAt !== null
 				}
 			: null,
 		wishes,
@@ -176,6 +191,25 @@ export const actions: Actions = {
 		if (!(await deleteMessage(s, me.id, String(fd.get('messageId') ?? '')))) error(404, 'Message not found');
 		return { messageDeleted: true };
 	}),
+
+	// ── Present sent / received (once names are drawn) ────────────────────────
+	/** The Santa says the present for the person they drew is on its way (on=0 to undo). */
+	giftSent: async (event) => {
+		const { s, members, mine } = await context(event);
+		if (s.status !== 'drawn' || !mine?.assignedToId) error(400, "You haven't drawn anyone yet.");
+		const on = (await event.request.formData()).get('on') === '1';
+		await setGiftStatus(s, mine.assignedToId, 'sent', on, { giverId: mine.userId, recipientName: members.find((m) => m.userId === mine.assignedToId)?.name ?? '' });
+		return { giftSent: on };
+	},
+	/** The person drawn says their present has arrived (on=0 to undo). */
+	giftReceived: async (event) => {
+		const { me, s, members, mine } = await context(event);
+		const giver = mine && s.status === 'drawn' ? members.find((m) => m.assignedToId === me.id) : null;
+		if (!giver) error(400, 'No one has drawn you yet.');
+		const on = (await event.request.formData()).get('on') === '1';
+		await setGiftStatus(s, me.id, 'received', on, { giverId: giver.userId, recipientName: me.name });
+		return { giftReceived: on };
+	},
 
 	// ── Organiser ─────────────────────────────────────────────────────────────
 	update: async (event) => {

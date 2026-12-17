@@ -225,6 +225,13 @@
       "when": 1796941104287,
       "tag": "0031_extra_with",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "5",
+      "when": 1797501923869,
+      "tag": "0032_santa_gift_status",
+      "breakpoints": true
     }
   ]
 }

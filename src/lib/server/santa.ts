@@ -34,7 +34,9 @@ export async function membersOf(santaId: string) {
 			addressByOrganiser: santaMember.addressByOrganiser,
 			joinedAt: santaMember.joinedAt,
 			seenAt: santaMember.seenAt,
-			openedAt: santaMember.openedAt
+			openedAt: santaMember.openedAt,
+			giftSentAt: santaMember.giftSentAt,
+			giftReceivedAt: santaMember.giftReceivedAt
 		})
 		.from(santaMember)
 		.innerJoin(user, eq(user.id, santaMember.userId))
@@ -368,4 +370,45 @@ export async function addPersonToSanta(
 		await sendPush([person.id], { title: `You're in ${s.name}`, body: `${organiser.name} added you to their Secret Santa.`, url: `/santa/${s.id}`, tag: `santa-${s.id}` });
 	}
 	return { added: person.name };
+}
+
+/**
+ * Mark the present for `recipientId` sent (by their Santa) or received (by the recipient), or undo
+ * it. Both live on the recipient's row. The other side gets a push the first time it's set; a
+ * recipient is only ever told "your Santa", never who.
+ */
+export async function setGiftStatus(
+	s: SantaRow,
+	recipientId: string,
+	field: 'sent' | 'received',
+	on: boolean,
+	notify: { giverId: string; recipientName: string }
+) {
+	const col = field === 'sent' ? santaMember.giftSentAt : santaMember.giftReceivedAt;
+	const where = and(eq(santaMember.santaId, s.id), eq(santaMember.userId, recipientId));
+	if (!on) {
+		await db.update(santaMember).set(field === 'sent' ? { giftSentAt: null } : { giftReceivedAt: null }).where(where);
+		return;
+	}
+	// Only the first time: ticking it again keeps the original date and doesn't notify twice.
+	const [res] = await db
+		.update(santaMember)
+		.set(field === 'sent' ? { giftSentAt: new Date() } : { giftReceivedAt: new Date() })
+		.where(and(where, isNull(col)));
+	if (!res.affectedRows) return;
+	if (field === 'sent') {
+		await sendPush([recipientId], {
+			title: 'Your Secret Santa has sent your present',
+			body: `In ${s.name}. Let them know when it arrives.`,
+			url: `/santa/${s.id}`,
+			tag: `santa-gift-${s.id}-sent`
+		});
+	} else {
+		await sendPush([notify.giverId], {
+			title: `${notify.recipientName.split(' ')[0]} has their present`,
+			body: `In ${s.name}.`,
+			url: `/santa/${s.id}`,
+			tag: `santa-gift-${s.id}-received`
+		});
+	}
 }

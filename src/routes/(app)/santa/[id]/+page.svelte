@@ -133,6 +133,20 @@
 								>See {data.recipient.name}'s list<Icon name="arrow-right" size={16} strokeWidth={2} /></a
 							>
 						{/if}
+						<div class="gift-status">
+							<form method="POST" action="?/giftSent" use:enhance={busyEnhance}>
+								<input type="hidden" name="on" value={data.recipient.giftSent ? '0' : '1'} />
+								<button class="wish" disabled={busy} aria-pressed={data.recipient.giftSent}>
+									<Checkbox checked={data.recipient.giftSent} size={22} tilt={-2} />
+									<span class="write">I've sent it</span>
+								</button>
+							</form>
+							{#if data.recipient.giftReceived}
+								<p class="copy received"><Icon name="tick" size={16} strokeWidth={2.4} />{data.recipient.name.split(' ')[0]} says it's arrived.</p>
+							{:else if data.recipient.giftSent}
+								<p class="meta">{data.recipient.name.split(' ')[0]} can tick it off when it arrives.</p>
+							{/if}
+						</div>
 					</StickyNote>
 				</div>
 			{/if}
@@ -159,6 +173,19 @@
 									</form>
 								{/if}
 								{#if form?.addressSaved}<p class="sr-only" role="status">Address saved</p>{/if}
+							</div>
+						{/if}
+						{#if data.me.gift}
+							<div class="gift-status">
+								{#if data.me.gift.sent && !data.me.gift.received}<p class="copy">Your Santa says your present is on its way.</p>{/if}
+								<form method="POST" action="?/giftReceived" use:enhance={busyEnhance}>
+									<input type="hidden" name="on" value={data.me.gift.received ? '0' : '1'} />
+									<button class="wish" disabled={busy} aria-pressed={data.me.gift.received}>
+										<Checkbox checked={data.me.gift.received} size={22} tilt={1.5} />
+										<span class="write">I've got my present</span>
+									</button>
+								</form>
+								<p class="meta">Your Santa sees this, so they know it arrived.</p>
 							</div>
 						{/if}
 						<p class="copy">
@@ -383,6 +410,7 @@
 							<Checkbox checked={m.joined} size={20} tilt={tiltFor(m.id)} />
 							<span class="write">{m.name}</span>
 							{#if !m.joined}<span class="meta">added by the organiser, hasn't opened it yet</span>{/if}
+							{#if data.isOrganiser && drawn}<span class="meta">{m.giftReceived ? 'present received' : m.giftSent ? 'present sent' : 'present not sent yet'}</span>{/if}
 							{#if data.organiser?.missingAddress.includes(m.id)}<span class="meta">no address yet</span>{/if}
 							{#if data.organiser && s.requireAddress && m.id !== data.user?.id && (data.organiser.missingAddress.includes(m.id) || data.organiser.typedAddresses[m.id])}
 								<button
@@ -605,6 +633,23 @@
 	}
 	.wish:disabled:not(.dim) {
 		cursor: progress;
+	}
+	.gift-status {
+		margin: 16px 0 0;
+		padding-top: 4px;
+		border-top: 1px solid var(--line);
+	}
+	.gift-status form {
+		display: contents;
+	}
+	.gift-status .meta {
+		margin: 6px 0 0;
+	}
+	.received {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		margin: 8px 0 0;
 	}
 	.note-actions {
 		margin-top: 16px;

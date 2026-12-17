@@ -619,7 +619,11 @@ export const santaMember = mysqlTable(
 		// has added them and they haven't signed in and looked yet.
 		seenAt: timestamp('seen_at', { fsp: 3 }),
 		// When the organiser marked this member's present opened on the present-opening page.
-		openedAt: timestamp('opened_at', { fsp: 3 })
+		openedAt: timestamp('opened_at', { fsp: 3 }),
+		// This member's present: their Santa marked it sent, and they marked it received. Kept on the
+		// recipient's row so the recipient never needs their Santa's id to read or set it.
+		giftSentAt: timestamp('gift_sent_at', { fsp: 3 }),
+		giftReceivedAt: timestamp('gift_received_at', { fsp: 3 })
 	},
 	(t) => [primaryKey({ columns: [t.santaId, t.userId] }), index('santa_member_user_idx').on(t.userId)]
 );
