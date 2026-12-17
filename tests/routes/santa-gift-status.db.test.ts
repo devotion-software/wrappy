@@ -76,10 +76,16 @@ describe('Secret Santa present sent / received', () => {
 		expect((await view(a, s.id)).recipient).toMatchObject({ giftSent: false });
 	});
 
-	it('a received mark can come before any sent mark (handed over in person)', async () => {
+	it("can't be marked received until the Santa says it's sent", async () => {
 		const { a, b, s } = await scene();
-		await act('giftReceived', a, s.id, true);
-		expect((await view(b, s.id)).recipient).toMatchObject({ giftSent: false, giftReceived: true });
+		expect(await act('giftReceived', a, s.id, true)).toMatchObject({ kind: 'error', status: 400 });
+		expect((await view(b, s.id)).recipient).toMatchObject({ giftSent: false, giftReceived: false });
+		await act('giftSent', b, s.id, true);
+		expect(await act('giftReceived', a, s.id, true)).toMatchObject({ kind: 'ok' });
+		// If the Santa unticks sent afterwards, received stays and can still be undone.
+		await act('giftSent', b, s.id, false);
+		expect((await view(a, s.id)).me.gift).toEqual({ sent: false, received: true });
+		expect(await act('giftReceived', a, s.id, false)).toMatchObject({ kind: 'ok' });
 	});
 
 	it('the organiser who isn’t playing can’t mark presents', async () => {

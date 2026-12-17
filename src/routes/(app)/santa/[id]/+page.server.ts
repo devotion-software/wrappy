@@ -201,12 +201,14 @@ export const actions: Actions = {
 		await setGiftStatus(s, mine.assignedToId, 'sent', on, { giverId: mine.userId, recipientName: members.find((m) => m.userId === mine.assignedToId)?.name ?? '' });
 		return { giftSent: on };
 	},
-	/** The person drawn says their present has arrived (on=0 to undo). */
+	/** The person drawn says their present has arrived, once their Santa has marked it sent (on=0 to undo). */
 	giftReceived: async (event) => {
 		const { me, s, members, mine } = await context(event);
 		const giver = mine && s.status === 'drawn' ? members.find((m) => m.assignedToId === me.id) : null;
 		if (!giver) error(400, 'No one has drawn you yet.');
 		const on = (await event.request.formData()).get('on') === '1';
+		// Ticking it needs the Santa to have said it's sent; undoing is always allowed.
+		if (on && !mine!.giftSentAt) error(400, "Your Santa hasn't said they've sent it yet.");
 		await setGiftStatus(s, me.id, 'received', on, { giverId: giver.userId, recipientName: me.name });
 		return { giftReceived: on };
 	},

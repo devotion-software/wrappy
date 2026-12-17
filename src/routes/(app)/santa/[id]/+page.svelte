@@ -175,7 +175,8 @@
 								{#if form?.addressSaved}<p class="sr-only" role="status">Address saved</p>{/if}
 							</div>
 						{/if}
-						{#if data.me.gift}
+						<!-- Only once the Santa says it's sent; still shown if it was ticked and the Santa later unticked sent, so it can be undone. -->
+						{#if data.me.gift && (data.me.gift.sent || data.me.gift.received)}
 							<div class="gift-status">
 								{#if data.me.gift.sent && !data.me.gift.received}<p class="copy">Your Santa says your present is on its way.</p>{/if}
 								<form method="POST" action="?/giftReceived" use:enhance={busyEnhance}>

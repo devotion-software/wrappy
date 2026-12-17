@@ -34,6 +34,10 @@ test('a Santa marks the present sent and the person they drew marks it received'
 	const buyingFor = (await page.getByText(/You're buying for/).innerText()).replace("You're buying for ", '').trim();
 	const recipient = others[buyingFor].page;
 
+	// Nothing to tick for the person drawn until their Santa says it's sent.
+	await recipient.reload();
+	await expect(recipient.getByRole('button', { name: "I've got my present" })).toHaveCount(0);
+
 	const sent = page.getByRole('button', { name: "I've sent it" });
 	await expect(sent).toHaveAttribute('aria-pressed', 'false');
 	await sent.click();
