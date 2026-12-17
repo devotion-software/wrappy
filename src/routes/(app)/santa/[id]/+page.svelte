@@ -45,6 +45,7 @@
 		};
 	};
 	let busy = $state(false);
+	let wishDialog = $state<HTMLDialogElement>();
 	let inviteFriend = $state('');
 	let addFriend = $state('');
 	let addressFor = $state<string | null>(null);
@@ -191,36 +192,17 @@
 						{/if}
 						<p class="copy">
 							{#if !data.wishes.length}
-								You can add items to your wish list below
+								Add some items, then choose which ones your Santa should see.
+							{:else if onCount}
+								Your Santa {drawn ? 'can see' : 'will see'} {plural(onCount, 'item', 'items')} from your list.
 							{:else}
-								Tick the items your Santa should see{s.budget ? ` — up to ${s.budget} each` : ''}. {drawn
-									? 'Your Santa can see this list now.'
-									: "You'll find out who you're buying for when names are drawn."}
+								You haven't chosen anything for your Santa to see yet.
 							{/if}
 						</p>
-						<div class="wishes">
-							{#each data.wishes as w (w.id)}
-								<form method="POST" action="?/toggleWish" use:enhance={busyEnhance}>
-									<input type="hidden" name="itemId" value={w.id} />
-									<input type="hidden" name="on" value={w.onList ? '0' : '1'} />
-									<button class="wish" class:dim={!w.fits && !w.onList} disabled={busy || (!w.fits && !w.onList)} aria-pressed={w.onList}>
-										<Checkbox checked={w.onList} size={22} tilt={tiltFor(w.id)} />
-										<span class="write">{w.title}</span>
-										<span class="meta"
-											>{w.price === null
-												? 'no price'
-												: `${formatPrice(w.price, w.currency)}${!w.fits && !w.onList ? (w.currency !== s.currency ? ` · needs a ${s.currency} price` : ' · over budget') : ''}`}</span
-										>
-									</button>
-								</form>
-								{#if form?.wishError?.itemId === w.id}<p class="field-error">{form.wishError.message}</p>{/if}
-							{/each}
-						</div>
 						<div class="note-actions">
-							{#if data.me.listId}
-								<a href="/items/new?list={data.me.listId}" class="btn btn-dark"><Icon name="plus" />New item</a>
-								<a href="/lists/{data.me.listId}" class="btn btn-text">Open my Santa list ({onCount})</a>
-							{/if}
+							<button type="button" class="btn btn-dark" disabled={!app.ready} onclick={() => wishDialog?.showModal()}
+								>Choose what your Santa sees</button
+							>
 							{#if !drawn}
 								<form
 									method="POST"
@@ -497,6 +479,56 @@
 			</div>
 		</aside>
 	</div>
+
+	{#if data.me}
+		<dialog
+			bind:this={wishDialog}
+			class="wish-dialog"
+			aria-labelledby="wish-dialog-title"
+			onclick={(e) => {
+				if (e.target === wishDialog) wishDialog?.close();
+			}}
+		>
+			<div class="box">
+				<button type="button" class="btn btn-icon close" aria-label="Close" onclick={() => wishDialog?.close()}>×</button>
+				<h2 id="wish-dialog-title" class="hand">Your Santa list</h2>
+				<p class="copy">
+					{#if !data.wishes.length}
+						Add items to your wish list, then tick the ones your Santa should see.
+					{:else}
+						Tick the items your Santa should see{s.budget ? ` — up to ${s.budget} each` : ''}. {drawn
+							? 'Your Santa can see this list now.'
+							: "You'll find out who you're buying for when names are drawn."}
+					{/if}
+				</p>
+				<div class="wishes">
+					{#each data.wishes as w (w.id)}
+						<form method="POST" action="?/toggleWish" use:enhance={busyEnhance}>
+							<input type="hidden" name="itemId" value={w.id} />
+							<input type="hidden" name="on" value={w.onList ? '0' : '1'} />
+							<button class="wish" class:dim={!w.fits && !w.onList} disabled={busy || (!w.fits && !w.onList)} aria-pressed={w.onList}>
+								<Checkbox checked={w.onList} size={22} tilt={tiltFor(w.id)} />
+								<span class="write">{w.title}</span>
+								<span class="meta"
+									>{w.price === null
+										? 'no price'
+										: `${formatPrice(w.price, w.currency)}${!w.fits && !w.onList ? (w.currency !== s.currency ? ` · needs a ${s.currency} price` : ' · over budget') : ''}`}</span
+								>
+							</button>
+						</form>
+						{#if form?.wishError?.itemId === w.id}<p class="field-error">{form.wishError.message}</p>{/if}
+					{/each}
+				</div>
+				<div class="note-actions">
+					{#if data.me.listId}
+						<a href="/items/new?list={data.me.listId}" class="btn btn-dark"><Icon name="plus" />New item</a>
+						<a href="/lists/{data.me.listId}" class="btn btn-text">Open my Santa list ({onCount})</a>
+					{/if}
+					<button type="button" class="btn btn-text done" onclick={() => wishDialog?.close()}>Done</button>
+				</div>
+			</div>
+		</dialog>
+	{/if}
 </main>
 
 <style>
@@ -600,6 +632,39 @@
 		display: flex;
 		flex-direction: column;
 		gap: 4px;
+	}
+	.wish-dialog {
+		padding: 0;
+		border: none;
+		border-radius: 8px;
+		background: var(--paper);
+		color: var(--ink);
+		box-shadow: var(--shadow);
+		width: min(640px, calc(100vw - 32px));
+		max-width: none;
+		max-height: calc(100dvh - 32px);
+	}
+	.wish-dialog::backdrop {
+		background: rgba(0, 0, 0, 0.45);
+	}
+	.wish-dialog .box {
+		position: relative;
+		padding: 28px 28px 24px;
+	}
+	.wish-dialog .close {
+		position: absolute;
+		top: 10px;
+		right: 10px;
+		font-size: 26px;
+		line-height: 1;
+	}
+	.wish-dialog h2 {
+		margin: 0 36px 8px 0;
+		font-size: 40px;
+		line-height: 1.05;
+	}
+	.wish-dialog .done {
+		margin-left: auto;
 	}
 	.wishes {
 		display: flex;
