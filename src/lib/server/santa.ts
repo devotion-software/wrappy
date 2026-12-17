@@ -36,7 +36,8 @@ export async function membersOf(santaId: string) {
 			seenAt: santaMember.seenAt,
 			openedAt: santaMember.openedAt,
 			giftSentAt: santaMember.giftSentAt,
-			giftReceivedAt: santaMember.giftReceivedAt
+			giftReceivedAt: santaMember.giftReceivedAt,
+			isAdmin: santaMember.isAdmin
 		})
 		.from(santaMember)
 		.innerJoin(user, eq(user.id, santaMember.userId))
@@ -164,6 +165,15 @@ export async function lastAddress(userId: string, exceptSantaId: string): Promis
 	return row?.address ?? null;
 }
 
+/** Make a member an admin, or stop them being one. False when they aren't taking part. */
+export async function setSantaAdmin(santaId: string, userId: string, on: boolean): Promise<boolean> {
+	const [res] = await db
+		.update(santaMember)
+		.set({ isAdmin: on })
+		.where(and(eq(santaMember.santaId, santaId), eq(santaMember.userId, userId)));
+	return res.affectedRows > 0;
+}
+
 /** Save a member's address. `byOrganiser` when the organiser typed it in for them. */
 export async function setAddress(santaId: string, userId: string, address: string | null, byOrganiser = false) {
 	await db
@@ -196,7 +206,14 @@ export async function mySantas(userId: string): Promise<SantaSummary[]> {
 	if (!ids.length) return [];
 
 	const members = await db
-		.select({ santaId: santaMember.santaId, userId: santaMember.userId, name: user.name, listId: santaMember.listId, assignedToId: santaMember.assignedToId })
+		.select({
+			santaId: santaMember.santaId,
+			userId: santaMember.userId,
+			name: user.name,
+			listId: santaMember.listId,
+			assignedToId: santaMember.assignedToId,
+			isAdmin: santaMember.isAdmin
+		})
 		.from(santaMember)
 		.innerJoin(user, eq(user.id, santaMember.userId))
 		.where(inArray(santaMember.santaId, ids));
@@ -211,7 +228,7 @@ export async function mySantas(userId: string): Promise<SantaSummary[]> {
 			status: s.status,
 			budget: formatPrice(s.priceLimit, s.currency),
 			exchangeDate: s.exchangeDate,
-			isOrganiser: s.ownerId === userId,
+			isOrganiser: s.ownerId === userId || !!me?.isAdmin,
 			isMember: !!me,
 			memberCount: ms.length,
 			recipient: rec ? { name: rec.name, listId: rec.listId } : null

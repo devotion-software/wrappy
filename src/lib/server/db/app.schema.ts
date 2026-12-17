@@ -623,7 +623,10 @@ export const santaMember = mysqlTable(
 		// This member's present: their Santa marked it sent, and they marked it received. Kept on the
 		// recipient's row so the recipient never needs their Santa's id to read or set it.
 		giftSentAt: timestamp('gift_sent_at', { fsp: 3 }),
-		giftReceivedAt: timestamp('gift_received_at', { fsp: 3 })
+		giftReceivedAt: timestamp('gift_received_at', { fsp: 3 }),
+		// The organiser (santa.ownerId) made this member an admin: they can do everything the
+		// organiser can except delete the exchange or change who's an admin.
+		isAdmin: boolean('is_admin').default(false).notNull()
 	},
 	(t) => [primaryKey({ columns: [t.santaId, t.userId] }), index('santa_member_user_idx').on(t.userId)]
 );

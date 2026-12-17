@@ -29,6 +29,13 @@ async function scene(drawn = true) {
 }
 
 describe('/santa/[id]/open', () => {
+	it('is open to admins too', async () => {
+		const { a, b, s } = await scene();
+		await db.update(santaMember).set({ isAdmin: true }).where(eq(santaMember.userId, a.id));
+		expect((await view(a, s.id)).people).toHaveLength(3);
+		expect(await outcome(() => (load as any)(ev(b, s.id)))).toMatchObject({ kind: 'error', status: 404 });
+	});
+
 	it('is only for the organiser', async () => {
 		const { a, s } = await scene();
 		const stranger = await createUser();

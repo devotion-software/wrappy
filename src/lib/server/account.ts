@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, isNotNull, ne, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNotNull, ne, or, sql } from 'drizzle-orm';
 import { db } from './db';
 import {
 	emailPref,
@@ -120,15 +120,15 @@ export async function deleteAccount(me: { id: string; email: string }, keepPrese
 			else await tx.delete(friendGroup).where(eq(friendGroup.id, g.id));
 		}
 
-		// Secret Santas they organise pass to the longest-standing member too, so an exchange
-		// already under way carries on. Their own place in any exchange goes with the account.
+		// Secret Santas they organise pass to an admin if there is one, else the longest-standing
+		// member, so an exchange already under way carries on. Their own place in any exchange goes with the account.
 		const organised = await tx.select({ id: santa.id }).from(santa).where(eq(santa.ownerId, me.id));
 		for (const s of organised) {
 			const [next] = await tx
 				.select({ userId: santaMember.userId })
 				.from(santaMember)
 				.where(and(eq(santaMember.santaId, s.id), ne(santaMember.userId, me.id)))
-				.orderBy(asc(santaMember.joinedAt))
+				.orderBy(desc(santaMember.isAdmin), asc(santaMember.joinedAt))
 				.limit(1);
 			if (next) await tx.update(santa).set({ ownerId: next.userId }).where(eq(santa.id, s.id));
 			else {

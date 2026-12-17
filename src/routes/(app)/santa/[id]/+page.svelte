@@ -86,7 +86,13 @@
 
 	<div class="with-aside">
 		<Sheet tape margin={50} padding="48px 40px 40px 76px" class="main-col invite">
-			<p class="from">{data.isOrganiser ? "You're organising" : `${data.organiserName} invited you to`}</p>
+			<p class="from">
+				{data.isOwner
+					? "You're organising"
+					: data.isOrganiser
+						? `You're helping ${data.organiserName} organise`
+						: `${data.organiserName} invited you to`}
+			</p>
 			<h1 class="hand">{s.name}</h1>
 			{#if s.description}<p class="write quote">"{s.description}"</p>{/if}
 
@@ -257,13 +263,15 @@
 							<button class="btn btn-dark" disabled={busy}>Save</button>
 						</div>
 					</form>
-					<form
-						method="POST"
-						action="?/deleteSanta"
-						onsubmit={confirmSubmit(() => `Delete "${s.name}" for everyone? Their items stay in their own lists.`, { yes: 'Delete' })}
-					>
-						<button class="btn btn-text" disabled={!app.ready}>Delete this Secret Santa</button>
-					</form>
+					{#if data.isOwner}
+						<form
+							method="POST"
+							action="?/deleteSanta"
+							onsubmit={confirmSubmit(() => `Delete "${s.name}" for everyone? Their items stay in their own lists.`, { yes: 'Delete' })}
+						>
+							<button class="btn btn-text" disabled={!app.ready}>Delete this Secret Santa</button>
+						</form>
+					{/if}
 				{/if}
 			{/if}
 		</Sheet>
@@ -392,6 +400,7 @@
 						<div class="person">
 							<Checkbox checked={m.joined} size={20} tilt={tiltFor(m.id)} />
 							<span class="write">{m.name}</span>
+							{#if m.role}<span class="role">{m.role}</span>{/if}
 							{#if !m.joined}<span class="meta">added by the organiser, hasn't opened it yet</span>{/if}
 							{#if data.isOrganiser && drawn}<span class="meta">{m.giftReceived ? 'present received' : m.giftSent ? 'present sent' : 'present not sent yet'}</span>{/if}
 							{#if data.organiser?.missingAddress.includes(m.id)}<span class="meta">no address yet</span>{/if}
@@ -403,7 +412,16 @@
 									>{data.organiser.typedAddresses[m.id] ? 'Edit address' : 'Add address'}</button
 								>
 							{/if}
-							{#if data.isOrganiser && !drawn && m.id !== data.user?.id}
+							{#if data.isOwner && m.role !== 'organiser'}
+								<form method="POST" action="?/setAdmin" use:enhance={busyEnhance}>
+									<input type="hidden" name="userId" value={m.id} />
+									<input type="hidden" name="on" value={m.role === 'admin' ? '0' : '1'} />
+									<button class="btn btn-text small" aria-label="{m.role === 'admin' ? 'Remove' : 'Make'} {m.name} {m.role === 'admin' ? 'as admin' : 'an admin'}" disabled={busy}
+										>{m.role === 'admin' ? 'Remove admin' : 'Make admin'}</button
+									>
+								</form>
+							{/if}
+							{#if data.isOrganiser && !drawn && m.id !== data.user?.id && m.role !== 'organiser'}
 								<form
 									method="POST"
 									action="?/removeMember"
@@ -773,6 +791,15 @@
 	.person .write {
 		flex: 1;
 		font-size: 21px;
+	}
+	.role {
+		padding: 2px 8px;
+		border-radius: 999px;
+		background: var(--tape);
+		color: var(--ink2);
+		font-size: 12px;
+		font-weight: 600;
+		text-transform: capitalize;
 	}
 	.small {
 		height: 32px;

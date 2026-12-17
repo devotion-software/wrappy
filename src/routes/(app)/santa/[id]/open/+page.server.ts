@@ -7,14 +7,23 @@ import { needsConfirming } from '#lib/server/confirmed';
 import type { Actions, PageServerLoad, RequestEvent } from './$types';
 
 /**
- * Opening presents together: the organiser picks people at random to open theirs, one at a time,
+ * Opening presents together: the organiser (or an admin) picks people at random to open theirs, one at a time,
  * and ticks them off. Who someone's Santa was only leaves the server once that person has opened
  * their present and the organiser has chosen to show it (santa.revealOnOpen).
  */
 async function organiserSanta(event: RequestEvent | Parameters<PageServerLoad>[0]) {
 	const s = await getSanta(event.params.id);
+	if (!s) error(404, 'Secret Santa not found');
+	const me = event.locals.user!.id;
+	const admin =
+		s.ownerId !== me &&
+		(await db
+			.select({ userId: santaMember.userId })
+			.from(santaMember)
+			.where(and(eq(santaMember.santaId, s.id), eq(santaMember.userId, me), eq(santaMember.isAdmin, true)))
+			.limit(1)).length > 0;
 	// Same answer as for a stranger, so members can't tell the page exists.
-	if (!s || s.ownerId !== event.locals.user!.id) error(404, 'Secret Santa not found');
+	if (s.ownerId !== me && !admin) error(404, 'Secret Santa not found');
 	return s;
 }
 

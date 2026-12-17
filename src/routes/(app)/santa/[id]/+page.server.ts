@@ -19,6 +19,7 @@ import {
 	runDraw,
 	setAddress,
 	setGiftStatus,
+	setSantaAdmin,
 	type SantaRow
 } from '#lib/server/santa';
 import { myFriends } from '#lib/server/friends';
@@ -39,14 +40,16 @@ async function context(event: RequestEvent | Parameters<PageServerLoad>[0]) {
 	if (!s) error(404, 'Secret Santa not found');
 	const members = await membersOf(s.id);
 	const mine = members.find((m) => m.userId === me.id) ?? null;
-	const isOrganiser = s.ownerId === me.id;
+	const isOwner = s.ownerId === me.id;
+	// Admins the organiser picked can run the exchange too.
+	const isOrganiser = isOwner || !!mine?.isAdmin;
 	// Non-members can't see an exchange (they join via the link instead).
-	if (!mine && !isOrganiser) error(404, 'Secret Santa not found');
-	return { me, s, members, mine, isOrganiser };
+	if (!mine && !isOwner) error(404, 'Secret Santa not found');
+	return { me, s, members, mine, isOrganiser, isOwner };
 }
 
 export const load: PageServerLoad = async (event) => {
-	const { me, s, members, mine, isOrganiser } = await context(event);
+	const { me, s, members, mine, isOrganiser, isOwner } = await context(event);
 	// Someone the organiser added has now signed in and opened it: they count as joined.
 	if (mine && !mine.seenAt) {
 		await markSantaSeen(s.id, me.id);
@@ -104,14 +107,18 @@ export const load: PageServerLoad = async (event) => {
 		},
 		organiserName: organiser?.name ?? '',
 		isOrganiser,
+		// Only the person who made it can delete it or choose admins.
+		isOwner,
 		// Assignments are private: never send other members' matches to the browser.
 		// joined: false while the organiser added them and they haven't opened it themselves yet.
 		// Sent/received are about each person's own present, so they don't say who drew whom. Only the
-		// organiser sees them, to chase up anyone still waiting.
+		// organiser and admins see them, to chase up anyone still waiting.
 		members: members.map((m) => ({
 			id: m.userId,
 			name: m.name,
 			joined: m.seenAt !== null,
+			// Who runs it: the person who made it, and anyone they made an admin.
+			role: m.userId === s.ownerId ? ('organiser' as const) : m.isAdmin ? ('admin' as const) : null,
 			giftSent: isOrganiser && m.giftSentAt !== null,
 			giftReceived: isOrganiser && m.giftReceivedAt !== null
 		})),
@@ -164,6 +171,9 @@ export const load: PageServerLoad = async (event) => {
 
 function requireOrganiser(isOrganiser: boolean) {
 	if (!isOrganiser) error(403, 'Only the organiser can do that.');
+}
+function requireOwner(isOwner: boolean) {
+	if (!isOwner) error(403, 'Only the person who set this up can do that.');
 }
 function requireOpen(s: SantaRow) {
 	if (s.status !== 'open') error(400, 'Names have already been drawn.');
@@ -330,6 +340,8 @@ export const actions: Actions = {
 		const { s, isOrganiser } = await context(event);
 		requireOrganiser(isOrganiser);
 		const userId = String((await event.request.formData()).get('userId') ?? '');
+		// Admins can't take the organiser out; the organiser leaves themselves if they want to.
+		if (userId === s.ownerId) error(403, "The organiser can't be removed.");
 		await leaveSanta(s, userId);
 		return { removed: true };
 	}),
@@ -342,9 +354,20 @@ export const actions: Actions = {
 		return { drawn: true };
 	}),
 
+	/** The organiser makes someone taking part an admin (on=1), or stops them being one (on=0). */
+	setAdmin: async (event) => {
+		const { s, isOwner } = await context(event);
+		requireOwner(isOwner);
+		const fd = await event.request.formData();
+		const userId = String(fd.get('userId') ?? '');
+		if (userId === s.ownerId) error(400, "You're already the organiser.");
+		if (!(await setSantaAdmin(s.id, userId, fd.get('on') === '1'))) error(404, 'Not taking part');
+		return { adminChanged: userId };
+	},
+
 	deleteSanta: needsConfirming(async (event) => {
-		const { s, members, isOrganiser } = await context(event);
-		requireOrganiser(isOrganiser);
+		const { s, members, isOwner } = await context(event);
+		requireOwner(isOwner);
 		// Members' Santa lists hold references to their own items; deleting the lists keeps the items.
 		await db.transaction(async (tx) => {
 			for (const m of members) if (m.listId) await tx.delete(itemList).where(eq(itemList.listId, m.listId));

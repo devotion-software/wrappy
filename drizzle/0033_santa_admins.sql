@@ -1,0 +1,1 @@
+ALTER TABLE `santa_member` ADD `is_admin` boolean DEFAULT false NOT NULL;

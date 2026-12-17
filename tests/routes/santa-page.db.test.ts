@@ -71,9 +71,9 @@ describe('/santa/[id] load', () => {
 		]);
 		const data = await ok<any>(() => load(ev(a, s.id)));
 		expect(data.members).toEqual([
-			{ id: a.id, name: 'Ann', joined: true, giftSent: false, giftReceived: false },
-			{ id: b.id, name: 'Bob', joined: true, giftSent: false, giftReceived: false },
-			{ id: c.id, name: 'Cat', joined: true, giftSent: false, giftReceived: false }
+			{ id: a.id, name: 'Ann', joined: true, role: null, giftSent: false, giftReceived: false },
+			{ id: b.id, name: 'Bob', joined: true, role: null, giftSent: false, giftReceived: false },
+			{ id: c.id, name: 'Cat', joined: true, role: null, giftSent: false, giftReceived: false }
 		]);
 		expect(data.recipient).toEqual({ name: 'Bob', username: null, listId: lb.id, address: null, about: null, giftSent: false, giftReceived: false });
 		expect(JSON.stringify(data)).not.toContain('assignedToId');
@@ -128,7 +128,7 @@ describe('/santa/[id] load', () => {
 });
 
 describe('organiser-only actions', () => {
-	it.each(['update', 'addExclusion', 'removeExclusion', 'removeMember', 'draw', 'deleteSanta'] as const)(
+	it.each(['update', 'addExclusion', 'removeExclusion', 'removeMember', 'draw', 'deleteSanta', 'setAdmin'] as const)(
 		'%s is refused for a member',
 		async (name) => {
 			const { s, a, b } = await scene();
@@ -274,6 +274,72 @@ describe('draw', () => {
 		expect(await ok(() => actions.draw(ev(org, s.id, {})))).toEqual({ drawn: true });
 		expect(email.sendSantaAssignmentEmail).toHaveBeenCalledTimes(3);
 		expect((await getS(s.id)).status).toBe('drawn');
+	});
+});
+
+describe('admins', () => {
+	const makeAdmin = (me: TestUser, s: { id: string }, who: TestUser, on = '1') =>
+		outcome(() => actions.setAdmin(ev(me, s.id, { userId: who.id, on })));
+	const isAdmin = async (s: { id: string }, who: TestUser) =>
+		(await db.select().from(santaMember).where(and(eq(santaMember.santaId, s.id), eq(santaMember.userId, who.id))))[0]?.isAdmin;
+
+	it('the organiser makes someone taking part an admin, and can undo it', async () => {
+		const { s, org, a } = await scene();
+		expect(await makeAdmin(org, s, a)).toMatchObject({ kind: 'ok', data: { adminChanged: a.id } });
+		expect(await isAdmin(s, a)).toBe(true);
+		await makeAdmin(org, s, a, '0');
+		expect(await isAdmin(s, a)).toBe(false);
+	});
+
+	it('only people taking part can be admins, and not the organiser', async () => {
+		const { s, org } = await scene();
+		const stranger = await createUser();
+		expect(await makeAdmin(org, s, stranger)).toMatchObject({ kind: 'error', status: 404 });
+		expect(await makeAdmin(org, s, org)).toMatchObject({ kind: 'error', status: 400 });
+	});
+
+	it('an admin gets the organiser view and can run the exchange', async () => {
+		const { s, org, a, b } = await scene();
+		await makeAdmin(org, s, a);
+		const data = await ok<any>(() => load(ev(a, s.id)));
+		expect(data).toMatchObject({ isOrganiser: true, isOwner: false });
+		expect(data.organiser).toMatchObject({ joinToken: s.joinToken });
+		expect(data.members.find((m: any) => m.id === a.id).role).toBe('admin');
+		// Other players see who runs it too, but no organiser tools.
+		const asB = await ok<any>(() => load(ev(b, s.id)));
+		expect(asB).toMatchObject({ isOrganiser: false, isOwner: false, organiser: null });
+
+		await ok(() => actions.update(ev(a, s.id, { name: 'Office party' })));
+		expect((await getS(s.id)).name).toBe('Office party');
+		await ok(() => actions.draw(ev(a, s.id, {})));
+		expect((await getS(s.id)).status).toBe('drawn');
+	});
+
+	it('an admin can remove players but not the organiser', async () => {
+		const { s, org, a, b } = await scene();
+		await addSantaMember(s, org);
+		await makeAdmin(org, s, a);
+		expect(await outcome(() => actions.removeMember(ev(a, s.id, { userId: org.id })))).toMatchObject({ kind: 'error', status: 403 });
+		await ok(() => actions.removeMember(ev(a, s.id, { userId: b.id })));
+		expect(await memberIds(s.id)).not.toContain(b.id);
+		expect(await memberIds(s.id)).toContain(org.id);
+	});
+
+	it('an admin cannot delete the exchange or change who is an admin', async () => {
+		const { s, org, a, b } = await scene();
+		await makeAdmin(org, s, a);
+		expect(await outcome(() => actions.deleteSanta(ev(a, s.id, {})))).toMatchObject({ kind: 'error', status: 403 });
+		expect(await makeAdmin(a, s, b)).toMatchObject({ kind: 'error', status: 403 });
+		expect(await getS(s.id)).toBeDefined();
+		expect(await isAdmin(s, b)).toBe(false);
+	});
+
+	it('leaving stops someone being an admin', async () => {
+		const { s, org, a } = await scene();
+		await makeAdmin(org, s, a);
+		await outcome(() => actions.leave(ev(a, s.id, {})));
+		await addSantaMember(s, a);
+		expect(await isAdmin(s, a)).toBe(false);
 	});
 });
 

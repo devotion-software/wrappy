@@ -232,6 +232,13 @@
       "when": 1797501923869,
       "tag": "0032_santa_gift_status",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "5",
+      "when": 1797507436887,
+      "tag": "0033_santa_admins",
+      "breakpoints": true
     }
   ]
 }
