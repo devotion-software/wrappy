@@ -11,6 +11,7 @@ import { fakeEvent, outcome } from '../helpers/event';
 import { POST as upload } from '../../src/routes/api/items/[id]/images/+server';
 import { GET as img } from '../../src/routes/img/[...key]/+server';
 import { GET as healthz } from '../../src/routes/healthz/+server';
+import pkg from '../../package.json' with { type: 'json' };
 
 const cleanup: (() => Promise<unknown>)[] = [];
 afterAll(async () => {
@@ -116,10 +117,31 @@ describe('GET /img/[...key]', () => {
 });
 
 describe('GET /healthz', () => {
-	it('reports ok while the database is reachable', async () => {
+	it('reports only ok and status to anyone, while the database is reachable', async () => {
 		const res = (await (healthz as any)(fakeEvent())) as Response;
 		expect(res.status).toBe(200);
-		expect(await res.text()).toBe('ok');
+		expect(await res.json()).toEqual({ ok: true, status: 'ok' });
 		expect(res.headers.get('cache-control')).toBe('no-store');
+	});
+
+	it('adds the version, commit and db check for the monitor token, and only for it', async () => {
+		const before = process.env.MONITOR_TOKEN;
+		process.env.MONITOR_TOKEN = 'test-monitor-token';
+		try {
+			const wrong = (await (healthz as any)(fakeEvent({ headers: { authorization: 'Bearer nope' } }))) as Response;
+			expect(await wrong.json()).toEqual({ ok: true, status: 'ok' });
+			const res = (await (healthz as any)(fakeEvent({ headers: { authorization: 'Bearer test-monitor-token' } }))) as Response;
+			expect(res.status).toBe(200);
+			expect(await res.json()).toMatchObject({
+				format: 'devotion-monitor/1',
+				app: 'wrappy',
+				version: pkg.version,
+				commit: process.env.SOURCE_COMMIT || null,
+				checks: { db: { ok: true, critical: true } }
+			});
+		} finally {
+			if (before === undefined) delete process.env.MONITOR_TOKEN;
+			else process.env.MONITOR_TOKEN = before;
+		}
 	});
 });

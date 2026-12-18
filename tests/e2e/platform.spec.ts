@@ -5,7 +5,7 @@ test.describe('platform', () => {
 	test('health check reports the database is reachable', async ({ request }) => {
 		const res = await request.get('/healthz');
 		expect(res.status()).toBe(200);
-		expect(await res.text()).toBe('ok');
+		expect(await res.json()).toEqual({ ok: true, status: 'ok' });
 		expect(res.headers()['cache-control']).toBe('no-store');
 	});
 

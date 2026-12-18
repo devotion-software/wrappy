@@ -30,6 +30,7 @@
 	},
 	"dependencies": {
 		"@better-auth/passkey": "1.7.14",
+		"@devotion/monitor": "github:devotion-software/monitor#v1.0.0",
 		"@sentry/sveltekit": "11.21.0",
 		"aws4fetch": "^1.0.20",
 		"better-auth": "1.7.14",

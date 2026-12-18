@@ -59,6 +59,11 @@ migrations on start; a database lock makes them take turns. Point health checks 
 and size `DB_POOL_SIZE` so instances × pool stays under MariaDB's `max_connections`.
 `/version` returns the running version and, when Coolify passed `SOURCE_COMMIT` to the build, its
 commit: `{ "version": "1.0.0", "commit": "…" }`.
+`/healthz` is a [@devotion/monitor](https://github.com/devotion-software/monitor) endpoint: anyone gets
+`{ "ok": true, "status": "ok" }` (503 when the database is unreachable), and the devotion.software admin
+monitor, sending `Authorization: Bearer $MONITOR_TOKEN`, also gets the version, commit, uptime and db
+check. Set `MONITOR_TOKEN` (`openssl rand -hex 32`) and paste the same value into Wrappy's "Health
+token" in the admin monitor.
 
 ### Notifications
 
