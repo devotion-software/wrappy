@@ -57,6 +57,8 @@ sessions, OTPs, passkey challenges and rate limits all live in MariaDB, and imag
 (production won't start without R2 unless `ALLOW_LOCAL_UPLOADS=true`). Every instance runs
 migrations on start; a database lock makes them take turns. Point health checks at `/healthz`,
 and size `DB_POOL_SIZE` so instances × pool stays under MariaDB's `max_connections`.
+`/version` returns the running version and, when Coolify passed `SOURCE_COMMIT` to the build, its
+commit: `{ "version": "1.0.0", "commit": "…" }`.
 
 ### Notifications
 

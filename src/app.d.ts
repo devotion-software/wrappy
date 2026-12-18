@@ -4,6 +4,8 @@ import type { Session, User } from '#lib/auth';
 declare global {
 	// Injected from package.json by vite.config.ts.
 	const __APP_VERSION__: string;
+	// The commit the build came from (SOURCE_COMMIT), or null when it wasn't set. See vite.config.ts.
+	const __APP_COMMIT__: string | null;
 
 	namespace App {
 		interface Locals {

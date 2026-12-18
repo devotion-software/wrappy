@@ -21,7 +21,9 @@ const testEnv = {
 
 export default defineConfig({
 	define: {
-		__APP_VERSION__: JSON.stringify(pkg.version)
+		__APP_VERSION__: JSON.stringify(pkg.version),
+		// Coolify passes SOURCE_COMMIT to the build; null elsewhere (e.g. local dev).
+		__APP_COMMIT__: JSON.stringify(process.env.SOURCE_COMMIT || null)
 	},
 	plugins: [
 		// Must come before sveltekit(). Uploads source maps only when the build has SENTRY_AUTH_TOKEN
