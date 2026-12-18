@@ -63,6 +63,33 @@ admin monitor sends `Authorization: Bearer $MONITOR_TOKEN` and also gets the ver
 (when Coolify passed `SOURCE_COMMIT` to the build), uptime and the db check. Set `MONITOR_TOKEN`
 (`openssl rand -hex 32`) and paste the same value into Wrappy's "Health token" in the admin monitor.
 
+### Backups
+
+**Database.** Coolify backs up the MariaDB resource on a schedule and uploads each dump to S3
+storage, so a copy is kept off the server. The schedule, retention and destination live in the
+database's **Backups** tab in Coolify. Use **Backup now** there before risky changes, such as a
+migration that drops or rewrites data.
+
+**Images are not backed up.** That's deliberate: the R2 bucket (`R2_BUCKET`) has no second copy, so
+an image that is deleted or overwritten there is gone. Items, lists and everything else are in the
+database, and they still work without their pictures.
+
+**Restoring.** Download a dump from the backup storage (or from the Backups tab), then load it into a
+fresh database. Try it on your machine first:
+
+```sh
+bun run db:up
+docker exec -i wrappy-mariadb mariadb -uroot -prootpass \
+  -e "CREATE DATABASE wrappy_restore; GRANT ALL ON wrappy_restore.* TO wrappy"
+gunzip -c path/to/backup.gz | docker exec -i wrappy-mariadb mariadb -uroot -prootpass wrappy_restore
+```
+
+(If the file isn't gzipped, pipe it in without `gunzip`.) Point `DATABASE_URL` at `wrappy_restore`,
+run `bun run db:migrate` (for migrations newer than the backup) and `bun run dev`, then sign in and
+check that lists show up. In production, load the dump into the database the same way, with the app
+stopped so nothing writes to it in the meantime; migrations newer than the backup run when it starts
+again.
+
 ### Notifications
 
 People can turn on phone and desktop notifications for each device on their account page
