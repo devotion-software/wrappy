@@ -90,7 +90,8 @@ describe('runPriceChecks', () => {
 		await run(T0);
 		priceIs('20.00');
 		await run(later(2));
-		expect(sent.map((m) => m.email)).toEqual([sam.email]);
+		// Only mails about this item: links other tests left behind can drop in the same run.
+		expect(sent.filter((m) => m.url.endsWith(`/items/${s.it.id}`)).map((m) => m.email)).toEqual([sam.email]);
 
 		const t = await scene();
 		await claim(t.it, sam, 'bought');

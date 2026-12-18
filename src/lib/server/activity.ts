@@ -198,7 +198,18 @@ export async function lastSeen(userId: string): Promise<Date | null> {
 	return r?.at ?? null;
 }
 
-export async function markSeen(userId: string, at = new Date()): Promise<void> {
+/**
+ * The database's clock. News is stamped by the database (`created_at` and the like default to its
+ * NOW), so "when you last looked" has to come from the same clock: stamped by the app instead, a
+ * database clock a little behind would make something added just after you looked seem older.
+ */
+export async function dbNow(): Promise<Date> {
+	const [r] = await db.select({ now: sql<string>`NOW(3)`.mapWith(activitySeen.seenAt) }).from(sql`DUAL`);
+	return r.now;
+}
+
+export async function markSeen(userId: string, at?: Date): Promise<void> {
+	if (!at) at = await dbNow();
 	await db.insert(activitySeen).values({ userId, seenAt: at }).onDuplicateKeyUpdate({ set: { seenAt: at } });
 }
 
